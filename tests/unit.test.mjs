@@ -44,7 +44,20 @@ section('키 입력: 윗줄 숫자, 숫자 패드, 같은 색 무시, 지우기'
   });
   assert.ok(Math.abs(clock.offset - trueOffset) < 8, 'offset error ' + (clock.offset - trueOffset));
   assert.ok(Math.abs(serverNow(clock) - (performance.now() + trueOffset)) < 8);
-  section('시계 맞추기: 오차 8ms 미만');
+
+  // 5회 중 2회 실패해도 성공 샘플의 최소 RTT로 맞춘다
+  let partialCall = 0;
+  const partialClock = await syncClock(async () => {
+    const idx = partialCall++;
+    if (idx === 0 || idx === 3) throw new Error('transient');
+    const d = [0, 25, 10, 0, 20][idx];
+    await sleep(d); const v = performance.now() + trueOffset; await sleep(d); return v;
+  });
+  assert.ok(Math.abs(partialClock.offset - trueOffset) < 8, 'partial offset error ' + (partialClock.offset - trueOffset));
+
+  // 5회 모두 실패하면 예외를 던진다
+  await assert.rejects(() => syncClock(async () => { throw new Error('all down'); }), /all down/);
+  section('시계 맞추기: 오차 8ms 미만, 일부 실패 허용, 전체 실패 예외');
 }
 
 // ---------------------------------------------------------------- 제출 대기열
@@ -100,7 +113,63 @@ section('키 입력: 윗줄 숫자, 숫자 패드, 같은 색 무시, 지우기'
   assert.equal(tries, 5);
   assert.deepEqual(states, [[null, null]]);
 }
-section('제출 대기열: 순서, 같은 번호 재전송, gap, closed, 다섯 번 실패');
+{
+  // cancel() 하면 재시도와 후속 대기열, resync(null) 신호 모두 중단된다
+  const states = []; let tries = 0; let onTry1;
+  const tried1 = new Promise((r) => { onTry1 = r; });
+  const q = createSubmitQueue({
+    retryDelayMs: 50,
+    send: async () => { tries += 1; onTry1(); throw new Error('down'); },
+    onServerState: (r, n) => states.push([n, r]),
+    onClosed: () => states.push('closed'),
+  });
+  q.reset(0); q.push('r', '12345'); q.push('r', '12354');
+  await tried1;
+  q.cancel();
+  await sleep(90);
+  assert.equal(tries, 1);
+  assert.deepEqual(states, []);
+}
+{
+  // 5번째 실패 직전 cancel() 시 resync(null) 을 부르지 않는다
+  const states = []; let tries = 0; let fail5; let onTry5;
+  const tried5 = new Promise((r) => { onTry5 = r; });
+  const q = createSubmitQueue({
+    retryDelayMs: 1,
+    send: () => {
+      tries += 1;
+      if (tries < 5) return Promise.reject(new Error('down'));
+      return new Promise((_, reject) => {
+        fail5 = () => reject(new Error('down5'));
+        onTry5();
+      });
+    },
+    onServerState: (r, n) => states.push([n, r]),
+    onClosed: () => states.push('closed'),
+  });
+  q.reset(0); q.push('r', '12345');
+  const p = q.idle();
+  await tried5;
+  assert.equal(tries, 5);
+  q.cancel();
+  fail5();
+  await p;
+  assert.deepEqual(states, []);
+}
+for (const kind of ['not_started', 'invalid']) {
+  const states = []; const sent = [];
+  const q = createSubmitQueue({
+    retryDelayMs: 1,
+    send: async (roundId, n) => { sent.push(n); return { result: kind }; },
+    onServerState: (r, n) => states.push([n, r && r.result]),
+    onClosed: () => states.push('closed'),
+  });
+  q.reset(0); q.push('r', '12345'); q.push('r', '12354');
+  await q.idle();
+  assert.deepEqual(sent, [1]);
+  assert.deepEqual(states, [[null, kind]]);
+}
+section('제출 대기열: 순서, 같은 번호 재전송, gap/not_started/invalid, closed, 다섯 번 실패, cancel');
 
 // ---------------------------------------------------------------- 카드
 {
@@ -149,7 +218,40 @@ section('제출 대기열: 순서, 같은 번호 재전송, gap, closed, 다섯 
   assert.equal(calls, 1);                 // 바로 한 번
   await sleep(80);
   assert.equal(calls, 2);                 // 묶인 나머지는 간격 뒤에 한 번
-  section('상태 읽기 고리: 주기, 알림으로 앞당기기, 알림 묶기');
+
+  // fetchState 진행 중 stop() 시 onState 미호출 및 재호출 없음
+  let fetches = 0, onStates = 0, resolveFetch;
+  const loop2 = startStateLoop({
+    fetchState: () => { fetches += 1; return new Promise((r) => { resolveFetch = r; }); },
+    onState: () => { onStates += 1; },
+    intervalMs: () => 20,
+  });
+  assert.equal(fetches, 1);
+  loop2.stop();
+  resolveFetch({ ok: true });
+  await sleep(40);
+  assert.equal(onStates, 0);
+  assert.equal(fetches, 1);
+
+  // onState 내부에서 stop() 시 intervalMs() 미호출
+  let intervalCalls = 0, loop3;
+  loop3 = startStateLoop({
+    fetchState: async () => 1,
+    onState: () => { loop3.stop(); },
+    intervalMs: () => { intervalCalls += 1; return 10; },
+  });
+  await sleep(30);
+  assert.equal(intervalCalls, 0);
+
+  // throttle.cancel() 시 보류된 trailing 호출 취소
+  let tCalls = 0;
+  const t2 = throttle(() => { tCalls += 1; }, 40);
+  t2(); t2();
+  assert.equal(tCalls, 1);
+  t2.cancel();
+  await sleep(60);
+  assert.equal(tCalls, 1);
+  section('상태 읽기 고리: 주기, 알림으로 앞당기기, 알림 묶기, 중지 레이스, cancel');
 }
 
 // ---------------------------------------------------------------- 덱 만들기, 한 판의 진행(브라우저 흉내)
@@ -262,6 +364,114 @@ section('제출 대기열: 순서, 같은 번호 재전송, gap, closed, 다섯 
   round.destroy();
   assert.equal(handlers.length, 0);
   section('한 판의 진행: 카운트다운 잠금, 덜 찬 Enter, 오답 잠금, 정답 뒤 다음 카드, 끝난 뒤 잠금');
+
+  // 오답 잠금 타이머 지연 및 sync() 시 잠금/타이머 해제
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const delayed = [];
+  globalThis.setTimeout = (fn, ms, ...args) => {
+    if (ms === 500) {
+      const entry = { cancelled: false, run: () => { if (!entry.cancelled) fn(...args); } };
+      delayed.push(entry);
+      return entry;
+    }
+    return origSetTimeout(fn, ms, ...args);
+  };
+  globalThis.clearTimeout = (id) => {
+    if (id && typeof id.cancelled === 'boolean') { id.cancelled = true; return; }
+    return origClearTimeout(id);
+  };
+  try {
+    log.length = 0;
+    submits.length = 0;
+    const now0 = performance.now();
+    const r2 = createRound({
+      board, deck: ['31452', '12345'],
+      startsAtMs: now0 - 10, endsAtMs: now0 + 5000,
+      now: () => performance.now(),
+      onSubmit: (answer, ok, v) => submits.push([answer, ok, { ...v }]),
+    });
+    for (const k of ['1', '2', '3', '4', '5']) press(k, `Digit${k}`);
+    press('Enter', 'Enter');
+    assert.equal(submits.length, 1);
+    assert.equal(delayed.length, 1);
+    // 500ms가 넘어도 clearTimer 실행 전까지는 입력/Enter가 무시된다
+    await new Promise((r) => origSetTimeout(r, 530));
+    press('3', 'Digit3');
+    press('Enter', 'Enter');
+    assert.equal(submits.length, 1);
+    // clearTimer 콜백이 실행되면 비로소 잠금이 풀리고 입력이 비워진다
+    delayed[0].run();
+    assert.deepEqual(lastOf('setInput'), ['setInput', '']);
+    for (const k of ['3', '1', '4', '5', '2']) press(k, `Digit${k}`);
+    press('Enter', 'Enter');
+    assert.equal(submits.length, 2);
+    assert.equal(submits[1][1], true);
+
+    // 오답 잠금 중 sync() 하면 잠금이 즉시 풀리고 이전 clearTimer 는 취소된다
+    for (const k of ['5', '4', '3', '2', '1']) press(k, `Digit${k}`);
+    press('Enter', 'Enter');
+    assert.equal(submits.length, 3);
+    assert.equal(delayed.length, 2);
+    r2.sync({ cardIndex: 1, correct: 1, submits: 3 });
+    assert.equal(delayed[1].cancelled, true);
+    press('1', 'Digit1');
+    assert.deepEqual(lastOf('setInput'), ['setInput', '1']);
+    delayed[1].run(); // 취소됐으므로 새로 친 '1' 을 지우지 않는다
+    assert.deepEqual(lastOf('setInput'), ['setInput', '1']);
+    for (const k of ['2', '3', '4', '5']) press(k, `Digit${k}`);
+    press('Enter', 'Enter');
+    assert.equal(submits.length, 4);
+    assert.equal(submits[3][1], true);
+    r2.destroy();
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+  }
+  section('한 판의 진행: 오답 타이머 지연 잠금 유지 및 sync() 잠금·타이머 해제');
+
+  // util.js 오류 문구 및 confirmDialog / closeDialogs
+  const { ERROR_TEXT, confirmDialog, closeDialogs } = await import('../js/util.js');
+  for (const code of ['NOT_IN_LOBBY', 'PLAYER_NOT_FOUND', 'DURATION_INVALID']) {
+    assert.equal(typeof ERROR_TEXT[code], 'string');
+    assert.ok(ERROR_TEXT[code].length > 0, `${code} 문구 존재`);
+  }
+  const origDoc = globalThis.document;
+  const docHandlers = [];
+  const bodyChildren = [];
+  const makeNode = (tag) => ({
+    tag, nodeType: 1, children: [], attrs: {}, listeners: {}, dataset: {},
+    className: '', textContent: '', focused: false,
+    addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    append(...items) { this.children.push(...items); },
+    focus() { this.focused = true; },
+    remove() { const i = bodyChildren.indexOf(this); if (i >= 0) bodyChildren.splice(i, 1); },
+  });
+  globalThis.document = {
+    createElement: makeNode,
+    createTextNode: (t) => ({ nodeType: 3, textContent: t }),
+    body: { append(...items) { bodyChildren.push(...items); } },
+    addEventListener(type, fn, cap) { docHandlers.push({ type, fn, cap }); },
+    removeEventListener(type, fn, cap) {
+      const i = docHandlers.findIndex((h) => h.type === type && h.fn === fn && h.cap === cap);
+      if (i >= 0) docHandlers.splice(i, 1);
+    },
+  };
+  try {
+    const p1 = confirmDialog({ message: '방 닫을까요?' });
+    const p2 = confirmDialog({ message: '내보낼까요?' });
+    assert.equal(bodyChildren.length, 2);
+    assert.equal(docHandlers.length, 2);
+    closeDialogs();
+    closeDialogs(); // 중복 호출해도 안전
+    assert.deepEqual(await Promise.all([p1, p2]), [false, false]);
+    assert.equal(bodyChildren.length, 0);
+    assert.equal(docHandlers.length, 0);
+  } finally {
+    globalThis.document = origDoc;
+  }
+  section('util: 누락 오류 문구 및 closeDialogs() 모달 정리');
 }
 
 console.log(`\n모든 단위 시험 통과 (${passed}묶음)`);

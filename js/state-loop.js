@@ -6,8 +6,12 @@ export function startStateLoop({ fetchState, onState, intervalMs }) {
     if (stopped) return;
     if (inflight) { again = true; return; }
     inflight = true;
-    try { onState(await fetchState()); } catch { /* 다음 번에 다시 시도 */ }
-    inflight = false;
+    try {
+      const state = await fetchState();
+      if (!stopped) onState(state);
+    } catch { /* 다음 번에 다시 시도 */ }
+    finally { inflight = false; }
+    if (stopped) return;
     if (again) { again = false; return tick(); }
     timer = setTimeout(tick, intervalMs());
   }
@@ -18,12 +22,14 @@ export function startStateLoop({ fetchState, onState, intervalMs }) {
 // 연달아 불려도 정해진 간격에 한 번만 실행한다. 마지막 호출은 버리지 않고 간격이 지난 뒤 실행한다.
 export function throttle(fn, minMs) {
   let last = -Infinity, timer = null;
-  return () => {
+  const run = () => {
     const wait = last + minMs - performance.now();
     if (wait <= 0) { last = performance.now(); fn(); return; }
     if (timer) return;
     timer = setTimeout(() => { timer = null; last = performance.now(); fn(); }, wait);
   };
+  run.cancel = () => { clearTimeout(timer); timer = null; };
+  return run;
 }
 
 // 실시간 채널 구독: "상태가 바뀌었다"는 알림을 받으면 onNudge를 부른다.

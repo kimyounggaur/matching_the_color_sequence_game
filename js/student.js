@@ -19,11 +19,12 @@ let session = null;  // { code, roomId, playerId, playerToken, nickname }
 let clock = null;  // { offset, rtt } 서버 시각 - performance.now()
 let loop = null;  // 상태 읽기 고리
 let channel = null;  // 실시간 채널
+let nudge = null;
 let last = null;  // 마지막으로 읽은 상태
 let roundCtx = null;  // 지금 판에 관한 것(덱, 판 화면, 대기열)
 let lobby = null;  // 대기실 화면
 let practice = null;
-let syncing = false;
+let syncPromise = null;
 
 document.title = GAME_NAME;
 onNetwork((ok) => { banner.hidden = ok || !session; });
@@ -112,30 +113,34 @@ async function enterRoom(sess) {
   await resyncClock();
   if (session !== sess) return;
 
-  const nudge = throttle(() => { debug.inc('알림'); if (loop) loop.nudge(); }, POLL.nudgeMinMs);
+  const token = sess.playerToken;
+  nudge = throttle(() => { debug.inc('알림'); if (session === sess && loop) loop.nudge(); }, POLL.nudgeMinMs);
   if (options.realtime) {
     channel = subscribeRoom(supabase, sess.roomId, nudge, (status) => debug.set('실시간', status));
   } else {
     debug.set('실시간', '끔(?rt=0)');
   }
   loop = startStateLoop({
-    fetchState,
-    onState,
+    fetchState: () => fetchState(token),
+    onState: (res) => { if (session === sess) onState(res); },
     intervalMs: () => (last && (last.phase === 'countdown' || last.phase === 'running') ? POLL.activeMs : POLL.idleMs),
   });
 }
 
-async function resyncClock() {
-  if (syncing) return;
-  syncing = true;
-  try {
-    clock = await syncClock(() => api.now());
-    debug.set('시계', `차이 ${Math.round(clock.offset - (Date.now() - performance.now()))}ms, 왕복 ${Math.round(clock.rtt)}ms`);
-  } catch { /* 다음 상태 읽기 때 다시 맞춘다 */ }
-  syncing = false;
+function resyncClock() {
+  if (syncPromise) return syncPromise;
+  syncPromise = (async () => {
+    try {
+      clock = await syncClock(() => api.now());
+      debug.set('시계', `차이 ${Math.round(clock.offset - (Date.now() - performance.now()))}ms, 왕복 ${Math.round(clock.rtt)}ms`);
+    } catch { /* 다음 상태 읽기 때 다시 맞춘다 */ }
+    finally { syncPromise = null; }
+  })();
+  return syncPromise;
 }
 
 function teardownRoom() {
+  if (nudge) { nudge.cancel(); nudge = null; }
   if (loop) { loop.stop(); loop = null; }
   if (channel) { channel.stop(); channel = null; }
   if (practice) { practice.stop(); practice = null; }
@@ -154,11 +159,11 @@ function leaveRoom(message) {
 // ---------------------------------------------------------------------------
 // 상태 읽기
 // ---------------------------------------------------------------------------
-async function fetchState() {
+async function fetchState(token = session && session.playerToken) {
   const ctx = roundCtx;
   const before = ctx ? { ctx, pending: ctx.pending, seq: ctx.seq } : null;
   const t0 = performance.now();
-  const st = await api.state(session.playerToken);
+  const st = await api.state(token);
   const t1 = performance.now();
   return { st, rtt: t1 - t0, t1, before };
 }
@@ -173,9 +178,11 @@ function onState({ st, rtt, t1, before }) {
   }
 
   // 응답에 실린 서버 시각과 견주어, 많이 벌어졌으면 시계를 다시 맞춘다.
-  if (rtt < 600) {
+  if (clock.rough) {
+    resyncClock();
+  } else if (rtt < 600) {
     const drift = st.now_ms + rtt / 2 - (t1 + clock.offset);
-    if (clock.rough || Math.abs(drift) > CLOCK_DRIFT_MS) resyncClock();
+    if (Math.abs(drift) > CLOCK_DRIFT_MS) resyncClock();
   }
 
   last = st;
@@ -243,12 +250,13 @@ function dropLobby() {
 function beginRound(st) {
   dropRound();
   dropLobby();
+  const token = session.playerToken;
   const ctx = roundCtx = {
     id: st.round.id, endsAtMs: st.round.ends_at_ms,
     loading: false, resyncing: false, engine: null, board: null, queue: null,
     expected: new Map(),  // 제출 번호 → 그 제출까지 반영한 화면 값
     pending: 0, seq: 0,  // 응답을 기다리는 제출 수, 지금까지 만든 제출 수
-    resultStarted: false, resultTimer: null,
+    resultStarted: false, resultTimer: null, resyncTimer: null, retryTimer: null,
   };
 
   // 이미 끝난 판에 돌아왔다: 덱은 필요 없다. 결과만 보인다.
@@ -267,23 +275,32 @@ function beginRound(st) {
   if (st.phase === 'countdown') ctx.board.setOverlay('준비');
   mount(app, ctx.board.el);
 
-  api.deck(session.playerToken).then((d) => {
-    if (roundCtx !== ctx) return;
+  api.deck(token).then((d) => {
+    if (roundCtx !== ctx || !session || session.playerToken !== token) return;
     if (d.error || d.round_id !== ctx.id) { roundCtx = null; if (loop) loop.nudge(); return; }
     ctx.loading = false;
     startEngine(ctx, st, d.deck);
   }).catch(() => {
-    if (roundCtx !== ctx) return;
-    roundCtx = null;  // 곧 상태를 다시 읽어 덱을 다시 받는다
-    setTimeout(() => { if (loop) loop.nudge(); }, 500);
+    if (roundCtx !== ctx || !session || session.playerToken !== token) return;
+    ctx.retryTimer = setTimeout(() => {
+      if (roundCtx !== ctx || !session || session.playerToken !== token) return;
+      roundCtx = null;  // 곧 상태를 다시 읽어 덱을 다시 받는다
+      if (loop) loop.nudge();
+    }, 500);
   });
 }
 
 function startEngine(ctx, st, deck) {
+  const token = session.playerToken;
   ctx.queue = createSubmitQueue({
-    send: (roundId, n, answer) => api.submit(session.playerToken, roundId, n, answer),
+    send: (roundId, n, answer) => api.submit(token, roundId, n, answer),
     onServerState: (r, n) => onSubmitReply(ctx, r, n),
-    onClosed: () => { ctx.pending = 0; ctx.expected.clear(); if (loop) loop.nudge(); },
+    onClosed: () => {
+      if (roundCtx !== ctx) return;
+      ctx.pending = 0;
+      ctx.expected.clear();
+      if (loop) loop.nudge();
+    },
   });
   ctx.queue.reset(st.me.submit_count);
   const mid = st.phase !== 'countdown';  // 진행 중에 돌아왔다(새로 고침)
@@ -295,6 +312,7 @@ function startEngine(ctx, st, deck) {
     now: () => serverNow(clock),
     initial: { cardIndex: st.me.card_index, correct: st.me.correct_count, submits: st.me.submit_count },
     onSubmit: (answer, ok, values) => {
+      if (ctx.resyncing) return;
       ctx.seq += 1;
       ctx.pending += 1;
       const n = ctx.queue.push(ctx.id, answer);
@@ -328,12 +346,17 @@ function onSubmitReply(ctx, r, n) {
 function resync(ctx) {
   if (ctx.resyncing) return;
   ctx.resyncing = true;
+  ctx.pending = 0;
+  ctx.expected.clear();
+  if (ctx.queue) ctx.queue.cancel();
   debug.inc('다시 맞춤');
+  const token = session && session.playerToken;
+  if (!token) return;
   const attempt = async () => {
-    if (roundCtx !== ctx || !session) return;
+    if (roundCtx !== ctx || !session || session.playerToken !== token) return;
     try {
-      const st = await api.state(session.playerToken);
-      if (roundCtx !== ctx) return;
+      const st = await api.state(token);
+      if (roundCtx !== ctx || !session || session.playerToken !== token) return;
       if (st.error || !st.round || st.round.id !== ctx.id || !st.me.in_round) {
         ctx.resyncing = false;
         if (loop) loop.nudge();
@@ -341,7 +364,8 @@ function resync(ctx) {
       }
       applyServer(ctx, st.me);
     } catch {
-      setTimeout(attempt, 1000);
+      if (roundCtx !== ctx || !session || session.playerToken !== token) return;
+      ctx.resyncTimer = setTimeout(attempt, 1000);
     }
   };
   attempt();
@@ -358,6 +382,9 @@ function applyServer(ctx, me) {
 function dropRound() {
   if (!roundCtx) return;
   clearTimeout(roundCtx.resultTimer);
+  clearTimeout(roundCtx.resyncTimer);
+  clearTimeout(roundCtx.retryTimer);
+  if (roundCtx.queue) roundCtx.queue.cancel();
   if (roundCtx.engine) roundCtx.engine.destroy();
   roundCtx = null;
 }
@@ -369,15 +396,18 @@ function dropRound() {
 function scheduleResult(ctx) {
   if (ctx.resultStarted) return;
   ctx.resultStarted = true;
+  const token = session && session.playerToken;
+  if (!token) return;
   const ask = async () => {
-    if (roundCtx !== ctx || !session) return;
+    if (roundCtx !== ctx || !session || session.playerToken !== token) return;
     try {
-      const r = await api.results(session.playerToken);
-      if (roundCtx !== ctx) return;
+      const r = await api.results(token);
+      if (roundCtx !== ctx || !session || session.playerToken !== token) return;
       if (r.error === 'NOT_FINISHED') { ctx.resultTimer = setTimeout(ask, RESULTS_RETRY_MS); return; }
       if (r.error) { if (loop) loop.nudge(); return; }  // 그사이 새 판이 됐거나 방에서 나갔다
       showResult(ctx, r);
     } catch {
+      if (roundCtx !== ctx || !session || session.playerToken !== token) return;
       ctx.resultTimer = setTimeout(ask, 1000);
     }
   };

@@ -30,6 +30,8 @@ declare
   blocked_table boolean := false;
   blocked_func  boolean := false;
   r4 jsonb; r5 jsonb; r6 jsonb;
+  r_exp jsonb; rnd_exp uuid; t_exp uuid; d_exp text[];
+  r_tie jsonb; rnd_tie uuid; t_tie uuid[]; d_tie text[];
   ranks    jsonb;
 begin
   -- 0. 설치 상태
@@ -191,8 +193,12 @@ begin
   -- 25, 26. 끝난 지 1초: 유예 시간 안
   -- (제출과 결과는 now() 를, 선생님 상태는 clock_timestamp() 를 쓰므로 종료 시각을 각각에 맞춰 둔다)
   update color_game.rounds set starts_at = now() - interval '70 seconds', ends_at = now() - interval '1 second' where id = rnd;
+  update color_game.players set last_seen_at = now() - interval '10 seconds' where id = pd;
   j := public.cg_submit(td, rnd, 3, deck[2]);
-  return query select 25, '끝난 지 1초 뒤 도착한 제출은 받는다', j->>'result' = 'correct' and (j->>'correct_count')::int = 2, j::text;
+  return query select 25, '끝난 지 1초 뒤 도착한 제출은 받는다 (활동 표시도 갱신)',
+    j->>'result' = 'correct' and (j->>'correct_count')::int = 2
+    and (select last_seen_at > now() - interval '3 seconds' from color_game.players where id = pd),
+    j::text;
   j := public.cg_results(ta);
   update color_game.rounds set ends_at = clock_timestamp() - interval '1 second' where id = rnd;
   j2 := public.cg_host_state(rid, host);
@@ -261,15 +267,32 @@ begin
   -- 34. 방 닫기
   j := public.cg_close_room(rid, gen_random_uuid());
   j2 := public.cg_close_room(rid, host);
-  return query select 34, '방 닫기: 학생 상태 ROOM_CLOSED, 입장 ROOM_NOT_FOUND, 선생님 상태 ROOM_CLOSED',
+  return query select 34, '방 닫기: 학생 상태 ROOM_CLOSED, 입장 ROOM_NOT_FOUND, 선생님 상태·조작 ROOM_CLOSED',
     j->>'error' = 'NOT_HOST' and (j2->>'ok')::boolean
     and public.cg_state(tb)->>'error' = 'ROOM_CLOSED' and public.cg_join(code, '새학생')->>'error' = 'ROOM_NOT_FOUND'
-    and public.cg_host_state(rid, host)->>'error' = 'ROOM_CLOSED' and public.cg_start(rid, host)->>'error' = 'ROOM_CLOSED',
+    and public.cg_host_state(rid, host)->>'error' = 'ROOM_CLOSED' and public.cg_start(rid, host)->>'error' = 'ROOM_CLOSED'
+    and public.cg_new_round(rid, host, true)->>'error' = 'ROOM_CLOSED'
+    and public.cg_kick(rid, host, pb)->>'error' = 'ROOM_CLOSED'
+    and public.cg_set_duration(rid, host, 120)->>'error' = 'NOT_ALLOWED',
     public.cg_state(tb)::text;
 
   -- 35. 만료된 방
   update color_game.rooms set expires_at = now() - interval '1 minute' where id = (r4->>'room_id')::uuid;
   j := public.cg_join(r4->>'code', '가');
+  r_exp := public.cg_create_room('시험 만료판', 60);
+  t_exp := (public.cg_join(r_exp->>'code', '가')->>'player_token')::uuid;
+  rnd_exp := (public.cg_start((r_exp->>'room_id')::uuid, (r_exp->>'host_token')::uuid)->>'round_id')::uuid;
+  select array_agg(x) into d_exp from jsonb_array_elements_text(public.cg_deck(t_exp)->'deck') x;
+  update color_game.rounds set starts_at = now() - interval '70 seconds', ends_at = now() - interval '2 seconds' where id = rnd_exp;
+  update color_game.rooms set expires_at = now() - interval '1 minute' where id = (r_exp->>'room_id')::uuid;
+  return query select 35, '만료된 방의 판 조작·덱·제출·결과 모두 거부',
+    public.cg_new_round((r_exp->>'room_id')::uuid, (r_exp->>'host_token')::uuid, true)->>'error' = 'ROOM_CLOSED'
+    and public.cg_kick((r_exp->>'room_id')::uuid, (r_exp->>'host_token')::uuid, (select id from color_game.players where token = t_exp))->>'error' = 'ROOM_CLOSED'
+    and public.cg_set_duration((r_exp->>'room_id')::uuid, (r_exp->>'host_token')::uuid, 120)->>'error' = 'NOT_ALLOWED'
+    and public.cg_deck(t_exp)->>'error' = 'NOT_IN_ROUND'
+    and public.cg_submit(t_exp, rnd_exp, 1, d_exp[1])->>'result' = 'closed'
+    and public.cg_results(t_exp)->>'error' = 'NO_ROUND',
+    null::text;
   -- 36. 닫힌 지 7일이 지난 방 (학생과 판이 딸린 채로)
   r5 := public.cg_create_room('시험 삭제', 60);
   perform public.cg_join(r5->>'code', '가');
@@ -332,6 +355,35 @@ begin
     (select p.prosrc ~* 'exception\s+when\s+others' from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'color_game' and p.proname = 'notify'),
     null::text;
+
+  -- 42. 다수 동점 시 학생 시상대(cg_results)와 선생님 시상대(cg_host_state)의 구성·순서 일치
+  r_tie := public.cg_create_room('시험 동점', 60);
+  t_tie := '{}';
+  for i in 1..9 loop
+    t_tie := array_append(t_tie, (public.cg_join(r_tie->>'code', '동점' || (10 - i))->>'player_token')::uuid);
+  end loop;
+  rnd_tie := (public.cg_start((r_tie->>'room_id')::uuid, (r_tie->>'host_token')::uuid)->>'round_id')::uuid;
+  select array_agg(x) into d_tie from jsonb_array_elements_text(public.cg_deck(t_tie[1])->'deck') x;
+  update color_game.rounds set starts_at = now() - interval '20 seconds', ends_at = now() + interval '40 seconds' where id = rnd_tie;
+  perform public.cg_submit(t_tie[1], rnd_tie, 1, d_tie[1]);
+  perform public.cg_submit(t_tie[1], rnd_tie, 2, d_tie[2]);
+  perform public.cg_submit(t_tie[2], rnd_tie, 1, d_tie[1]);
+  update color_game.rounds set starts_at = now() - interval '70 seconds', ends_at = now() - interval '2 seconds' where id = rnd_tie;
+  j := public.cg_results(t_tie[1]);
+  j2 := public.cg_host_state((r_tie->>'room_id')::uuid, (r_tie->>'host_token')::uuid);
+  return query select 42, '동점 3등 7명일 때 학생 시상대와 선생님 목록의 상위 6명 순서가 같다',
+    jsonb_array_length(j->'podium') = 8
+    and (select jsonb_agg(e.p->>'nickname' order by e.ord)
+           from jsonb_array_elements(j->'podium') with ordinality as e(p, ord)
+          where (e.p->>'rank')::int = 3)
+      = (select jsonb_agg(x.nick order by x.ord) from (
+           select e.p->>'nickname' as nick, e.ord
+             from jsonb_array_elements(j2->'players') with ordinality as e(p, ord)
+            where (e.p->>'rank')::int = 3
+            order by e.ord
+            limit 6
+         ) x),
+    (j->'podium')::text;
 
   -- 정리: 시험용 방을 모두 지운다(학생, 판, 기록도 함께 지워진다)
   delete from color_game.rooms where class_name like '시험%';

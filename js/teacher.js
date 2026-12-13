@@ -1,10 +1,10 @@
 // 선생님 화면: 방 만들기(T1), 대기실(T2), 카운트다운(T3), 실시간 순위(T4), 결과와 시상대(T5).
 // 실시간 채널은 쓰지 않고 cg_host_state 를 1초마다 읽는다.
 import { GAME_NAME, DURATIONS, DEFAULT_DURATION, POLL, RANK_MAIN_ROWS, CLOCK_DRIFT_MS } from './config.js';
-import { api } from './api.js';
+import { api, onNetwork } from './api.js';
 import { syncClock, serverNow } from './clock.js';
 import { startStateLoop } from './state-loop.js';
-import { el, mount, store, options, errorText, fmtTime, fmtDuration, fmtPercent, confirmDialog, debug } from './util.js';
+import { el, mount, store, options, errorText, fmtTime, fmtDuration, fmtPercent, confirmDialog, closeDialogs, debug } from './util.js';
 
 const app = document.getElementById('app');
 const banner = document.getElementById('net-banner');
@@ -15,9 +15,11 @@ let loop = null;
 let last = null;        // 마지막으로 읽은 상태
 let view = null;        // { name, roundId, update(st), tick(nowMs), note }
 let ticker = 0, raf = 0;
-let syncing = false;
+let syncPromise = null;
+let acting = false;
 
 document.title = `${GAME_NAME} · 선생님`;
+onNetwork((ok) => { banner.hidden = ok || !host; });
 
 // 학생이 들어올 주소(이 사이트의 첫 화면)
 function studentUrl() {
@@ -117,7 +119,7 @@ async function enterRoom(h) {
       const t1 = performance.now();
       return { st, rtt: t1 - t0, t1 };
     },
-    onState,
+    onState: (res) => { if (host === h) onState(res); },
     intervalMs: () => (last && last.final ? POLL.hostFinalMs : POLL.hostMs),
   });
   const frame = () => { tick(); raf = requestAnimationFrame(frame); };
@@ -125,23 +127,27 @@ async function enterRoom(h) {
   ticker = setInterval(tick, 200);                 // 창이 가려져 화면 갱신이 멈춰도 단계는 넘어가게
 }
 
-async function resyncClock() {
-  if (syncing) return;
-  syncing = true;
-  try {
-    clock = await syncClock(() => api.now());
-    debug.set('시계', `왕복 ${Math.round(clock.rtt)}ms`);
-  } catch { /* 다음 상태 읽기 때 다시 맞춘다 */ }
-  syncing = false;
+function resyncClock() {
+  if (syncPromise) return syncPromise;
+  syncPromise = (async () => {
+    try {
+      clock = await syncClock(() => api.now());
+      debug.set('시계', `왕복 ${Math.round(clock.rtt)}ms`);
+    } catch { /* 다음 상태 읽기 때 다시 맞춘다 */ }
+    finally { syncPromise = null; }
+  })();
+  return syncPromise;
 }
 
 function teardown() {
+  closeDialogs();
   if (loop) { loop.stop(); loop = null; }
   cancelAnimationFrame(raf);
   clearInterval(ticker);
   host = null;
   last = null;
   view = null;
+  acting = false;
 }
 
 function leaveRoom(message) {
@@ -156,12 +162,16 @@ function leaveRoom(message) {
 function onState({ st, rtt, t1 }) {
   if (!host) return;
   if (st.error) {
-    if (st.error === 'NOT_HOST' || st.error === 'ROOM_CLOSED') leaveRoom(errorText(st.error));
+    if (st.error === 'NOT_HOST' || st.error === 'ROOM_CLOSED' || st.error === 'BAD_TOKEN') {
+      leaveRoom(errorText(st.error === 'BAD_TOKEN' ? 'NOT_HOST' : st.error));
+    }
     return;
   }
-  if (rtt < 600) {
+  if (clock.rough) {
+    resyncClock();
+  } else if (rtt < 600) {
     const drift = st.now_ms + rtt / 2 - (t1 + clock.offset);
-    if (clock.rough || Math.abs(drift) > CLOCK_DRIFT_MS) resyncClock();
+    if (Math.abs(drift) > CLOCK_DRIFT_MS) resyncClock();
   }
   last = st;
   banner.hidden = true;
@@ -199,15 +209,19 @@ function tick() {
 }
 
 // 서버에 무언가를 시키고, 거절되면 문구를 보인다.
-async function act(fn) {
+async function act(fn, h = host) {
+  if (!h || host !== h) return null;
   try {
-    const r = await fn();
+    const r = await fn(h);
+    if (host !== h) return null;
     if (r && r.error) { showNote(errorText(r.error)); return r; }
     if (loop) loop.nudge();
     return r;
   } catch {
-    banner.hidden = false;
-    showNote(errorText('NETWORK'));
+    if (host === h) {
+      banner.hidden = false;
+      showNote(errorText('NETWORK'));
+    }
     return null;
   }
 }
@@ -220,40 +234,82 @@ function showNote(text) {
   noteTimer = setTimeout(() => { if (view && view.note) view.note.textContent = ''; }, 5000);
 }
 
-const doStart = () => act(() => api.start(host.roomId, host.hostToken));
-const doDuration = (sec) => act(() => api.setDuration(host.roomId, host.hostToken, sec));
+async function doStart() {
+  const h = host;
+  if (!h || acting) return;
+  acting = true;
+  try {
+    await act((cur) => api.start(cur.roomId, cur.hostToken), h);
+  } finally {
+    if (host === h) acting = false;
+  }
+}
+
+function doDuration(sec) {
+  const h = host;
+  if (!h) return;
+  return act((cur) => api.setDuration(cur.roomId, cur.hostToken, sec), h);
+}
 
 async function doKick(p) {
-  if (!(await confirmDialog({ message: `${p.nickname} 학생을 내보낼까요?`, okText: '내보내기' }))) return;
-  act(() => api.kick(host.roomId, host.hostToken, p.id));
+  const h = host;
+  if (!h || acting) return;
+  acting = true;
+  try {
+    if (!(await confirmDialog({ message: `${p.nickname} 학생을 내보낼까요?`, okText: '내보내기' }))) return;
+    if (host !== h) return;
+    await act((cur) => api.kick(cur.roomId, cur.hostToken, p.id), h);
+  } finally {
+    if (host === h) acting = false;
+  }
 }
 
 async function doNewRound(force) {
-  if (force && !(await confirmDialog({ message: '지금 판을 중단하고 새 판을 할까요?', okText: '중단하고 새 판' }))) return;
+  const h = host;
+  if (!h || acting) return;
+  acting = true;
   try {
-    const r = await api.newRound(host.roomId, host.hostToken, force);
+    if (force && !(await confirmDialog({ message: '지금 판을 중단하고 새 판을 할까요?', okText: '중단하고 새 판' }))) return;
+    if (host !== h) return;
+    const r = await api.newRound(h.roomId, h.hostToken, force);
+    if (host !== h) return;
     if (r.error === 'ROUND_ACTIVE') {
       if (await confirmDialog({ message: errorText('ROUND_ACTIVE'), okText: '중단하고 새 판' })) {
-        await act(() => api.newRound(host.roomId, host.hostToken, true));
+        if (host !== h) return;
+        await act((cur) => api.newRound(cur.roomId, cur.hostToken, true), h);
       }
       return;
     }
     if (r.error) { showNote(errorText(r.error)); return; }
     if (loop) loop.nudge();
   } catch {
-    showNote(errorText('NETWORK'));
+    if (host === h) {
+      banner.hidden = false;
+      showNote(errorText('NETWORK'));
+    }
+  } finally {
+    if (host === h) acting = false;
   }
 }
 
 async function doClose() {
-  if (!(await confirmDialog({ message: '방을 닫을까요? 학생들은 입장 화면으로 돌아갑니다.', okText: '방 닫기' }))) return;
   const h = host;
+  if (!h || acting) return;
+  acting = true;
   try {
+    if (!(await confirmDialog({ message: '방을 닫을까요? 학생들은 입장 화면으로 돌아갑니다.', okText: '방 닫기' }))) return;
+    if (host !== h) return;
     const r = await api.closeRoom(h.roomId, h.hostToken);
+    if (host !== h) return;
     if (r.error && r.error !== 'NOT_HOST') { showNote(errorText(r.error)); return; }
     leaveRoom('방을 닫았습니다.');
   } catch {
-    showNote(errorText('NETWORK'));
+    if (host === h) {
+      banner.hidden = false;
+      showNote(errorText('NETWORK'));
+    }
+  } finally {
+    if (host === h) acting = false;
   }
 }
 
@@ -498,7 +554,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function boot() {
-  const m = /[#&]r=([0-9a-f-]{36})/i.exec(location.hash);
+  const m = /[#&]r=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(location.hash);
   if (m) {
     const saved = store.get(`host.${m[1]}`);
     if (saved && saved.hostToken) { enterRoom({ ...saved, roomId: m[1] }); return; }

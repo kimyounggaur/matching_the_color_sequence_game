@@ -75,7 +75,7 @@ python3 -m http.server 8000
 
 ## 데이터베이스
 
-Supabase(PostgreSQL)에 `supabase/migrations/0001_init.sql`을 한 번 실행하면 설치된다.
+Supabase(PostgreSQL)에 `supabase/migrations/0001_init.sql`과 `supabase/migrations/0002_fix_rpcs.sql`을 순서대로 실행하면 설치된다. 이미 `0001_init.sql`이 적용된 DB에는 `0002_fix_rpcs.sql`만 추가로 실행하면 된다.
 
 - 표 4개는 API에 노출되지 않는 `color_game` 스키마에 있다. 줄 단위 보안(RLS)을 켜고 정책을 두지 않아서 직접 읽고 쓸 수 없다.
 - 브라우저는 `public.cg_*` 함수 13개만 부른다. 출제와 채점은 모두 이 함수들이 한다.
@@ -127,4 +127,4 @@ drop function public.cg_now, public.cg_create_room, public.cg_join, public.cg_st
 
 `scripts/vercel-build.sh`는 화면 파일을 `public` 폴더로 복사한다. `vendor/supabase.js`가 없으면 npm에서 supabase-js 2.120.0을 받아 지문(sha256)을 확인한 뒤 넣는다. 직접 올릴 때 이 큰 파일을 함께 보내지 않으려고 둔 과정이다.
 
-다른 호스팅에 올리거나 GitHub 저장소를 연결해 쓸 때는 `vendor/supabase.js`를 저장소에 넣고 빌드 명령 없이 폴더를 그대로 올려도 된다. `tests`, `supabase`, `docs`, `README.md`는 올리지 않아도 된다.
+다른 호스팅에 올리거나 GitHub 저장소를 연결해 쓸 때는 `vendor/supabase.js`를 저장소에 넣고 빌드 명령 없이 폴더를 그대로 올려도 된다. `tests`, `tools`, `supabase`, `docs`, `README.md`는 올리지 않아도 된다.

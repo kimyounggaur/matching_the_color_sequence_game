@@ -75,10 +75,24 @@ export function fmtTime(ms) {
 export const fmtDuration = (sec) => (sec % 60 === 0 ? `${sec / 60}분` : `${sec}초`);
 export const fmtPercent = (ratio) => `${Math.round((Number(ratio) || 0) * 100)}%`;
 
+const openDialogs = new Set();
+
+export function closeDialogs() {
+  for (const close of [...openDialogs]) close(false);
+}
+
 // 확인 창. 브라우저 기본 창 대신 화면 안에 띄운다(프로젝터에서도 잘 보이게).
 export function confirmDialog({ message, okText = '확인', cancelText = '취소' }) {
   return new Promise((resolve) => {
-    const done = (v) => { document.removeEventListener('keydown', onKey, true); back.remove(); resolve(v); };
+    let closed = false;
+    const done = (v) => {
+      if (closed) return;
+      closed = true;
+      openDialogs.delete(done);
+      document.removeEventListener('keydown', onKey, true);
+      back.remove();
+      resolve(v);
+    };
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
     };
@@ -89,6 +103,7 @@ export function confirmDialog({ message, okText = '확인', cancelText = '취소
         el('div', { class: 'modal-btns' },
           el('button', { class: 'btn btn-ghost', type: 'button', text: cancelText, onclick: () => done(false) }),
           ok)));
+    openDialogs.add(done);
     document.addEventListener('keydown', onKey, true);
     document.body.append(back);
     ok.focus();
@@ -105,8 +120,11 @@ export const ERROR_TEXT = {
   ROOM_CLOSED: '방이 닫혔습니다.',
   NOT_HOST: '이 브라우저에서 만든 방이 아닙니다.',
   NO_PLAYERS: '학생이 입장한 뒤에 시작할 수 있습니다.',
+  NOT_IN_LOBBY: '이미 판이 진행 중입니다.',
   ROUND_ACTIVE: '아직 진행 중입니다. 중단하고 새 판을 할까요?',
   NOT_ALLOWED: '제한시간은 대기실에서만 바꿀 수 있습니다.',
+  DURATION_INVALID: '제한시간을 다시 선택해 주세요.',
+  PLAYER_NOT_FOUND: '이미 나간 학생입니다.',
   TOO_MANY_ROOMS: '지금은 방을 만들 수 없습니다. 잠시 뒤에 다시 해 주세요.',
   CODE_EXHAUSTED: '지금은 방을 만들 수 없습니다. 잠시 뒤에 다시 해 주세요.',
   NETWORK: '연결이 되지 않습니다. 잠시 뒤에 다시 해 주세요.',

@@ -18,7 +18,7 @@ export function createRound({
   let submits = initial.submits || 0;
   let input = '';
   let phase = null;               // 'countdown' | 'running' | 'ended'
-  let lockUntil = 0;              // 오답 뒤 입력 잠금이 풀리는 시각(performance.now 기준)
+  let locked = false;             // 오답 뒤 입력 잠금 여부
   let swapTimer = null, clearTimer = null, raf = 0, interval = 0, destroyed = false;
   const total = endsAtMs - startsAtMs;
 
@@ -30,7 +30,7 @@ export function createRound({
     if (!action) return;
     e.preventDefault();
     if (action.type === 'digit') board.pressCup(action.digit);
-    if (phase !== 'running' || performance.now() < lockUntil) return;   // 카운트다운, 오답 흔들림, 종료 뒤
+    if (phase !== 'running' || locked) return;   // 카운트다운, 오답 흔들림, 종료 뒤
     if (action.type === 'submit') {
       if (input.length === 5) submit();        // 다섯 칸이 찼을 때만 제출
       else board.nudgeInput();                 // 덜 찼으면 살짝 흔들기만
@@ -54,10 +54,16 @@ export function createRound({
       clearTimeout(swapTimer);
       swapTimer = setTimeout(() => { if (!destroyed && phase === 'running') showCard(); }, CORRECT_FLASH_MS);
     } else {
-      lockUntil = performance.now() + WRONG_LOCK_MS;
+      locked = true;
       board.shakeWrong(WRONG_LOCK_MS);
       clearTimeout(clearTimer);
-      clearTimer = setTimeout(() => { if (!destroyed) { input = ''; board.setInput(''); } }, WRONG_LOCK_MS);
+      clearTimer = setTimeout(() => {
+        clearTimer = null;
+        if (destroyed) return;
+        locked = false;
+        input = '';
+        board.setInput('');
+      }, WRONG_LOCK_MS);
     }
     onSubmit(answer, ok, { cardIndex, correct, submits });
   }
@@ -65,6 +71,9 @@ export function createRound({
   function enter(next) {
     phase = next;
     if (next === 'countdown') {
+      clearTimeout(swapTimer);
+      clearTimeout(clearTimer);
+      locked = false;
       board.showBack(cardIndex);
       board.setInput('');
       board.setScore(correct);
@@ -77,6 +86,8 @@ export function createRound({
       onStart();
     } else {
       clearTimeout(swapTimer);
+      clearTimeout(clearTimer);
+      locked = false;
       input = '';
       board.setInput('');
       board.setTime(0, total);
@@ -117,6 +128,8 @@ export function createRound({
       cardIndex = v.cardIndex; correct = v.correct; submits = v.submits;
       input = '';
       clearTimeout(swapTimer);
+      clearTimeout(clearTimer);
+      locked = false;
       board.setInput('');
       board.setScore(correct);
       if (phase === 'running') showCard();

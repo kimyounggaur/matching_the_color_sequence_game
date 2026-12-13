@@ -13,7 +13,7 @@
     a { color: #3D348B; }
     #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--w, 150px), 1fr)); gap: 10px; }
     figure { margin: 0; padding: 6px; background: #FFFDF8; border: 1px solid #E2DCCF; border-radius: 10px; }
-    figure svg { display: block; width: 100%; height: auto; }
+    figure svg, figure canvas { display: block; width: 100%; height: auto; }
     figcaption { margin-top: 4px; font-size: 12px; text-align: center; color: #6D6878; font-variant-numeric: tabular-nums; }
   </style>
 </head>
@@ -26,6 +26,7 @@
   <div id="grid"></div>
   <script type="module">
     import { drawCard, drawBack, COLORS, THEMES } from '../js/card.js';
+    import { preloadRemaster, renderCardCanvas } from '../js/remaster.js';
     const q = new URLSearchParams(location.search);
     const only = q.get('theme');  // '0' 로켓, '1' 애벌레, 없으면 번갈아
     const back = q.get('back') === '1';
@@ -36,15 +37,30 @@
     })('', ['1', '2', '3', '4', '5']);
     const grid = document.getElementById('grid');
     if (only === '1') grid.style.setProperty('--w', '200px');
+    const items = [];
     perms.forEach((answer, i) => {
       // 카드 번호의 짝홀이 테마를 정한다. 한 테마만 볼 때는 번호를 그 테마에 맞춘다.
       const index = only === null ? i : i * THEMES.length + Number(only);
       const fig = document.createElement('figure');
-      fig.innerHTML = back ? drawBack(index) : drawCard(answer, index);
+      const illustration = document.createElement('div');
+      illustration.innerHTML = back ? drawBack(index) : drawCard(answer, index);
+      fig.append(illustration);
+      items.push({ answer, index, illustration });
       const cap = document.createElement('figcaption');
       cap.textContent = `${answer} · ${[...answer].map((d) => COLORS[d].name[0]).join('')}`;
       fig.append(cap);
       grid.append(fig);
+    });
+    // 카드 미리보기는 즉시 SVG로 보이고 준비된 3D 그림으로 교체한다.
+    // 작은 캔버스로 그려 120장을 동시에 볼 때도 메모리를 아낀다.
+    if (!back) preloadRemaster().then(({ cards }) => {
+      if (!cards) return;
+      const resource = cards.rocket.spec;
+      const scale = Math.min(1, 350 / Math.max(resource.width, resource.height));
+      for (const item of items) {
+        const canvas = renderCardCanvas(item.answer, item.index, cards, null, scale);
+        if (canvas) item.illustration.replaceChildren(canvas);
+      }
     });
   </script>
 </body>

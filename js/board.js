@@ -2,6 +2,7 @@
 // 혼자 연습(practice.js)과 반 게임(student.js)이 같은 판을 쓴다. 규칙은 game.js가 맡고, 이 파일은 그리기만 한다.
 import { COLORS, drawCard, drawBack, orientationOf } from './card.js';
 import { el, fmtTime } from './util.js';
+import { readyCards, readyCups, renderCardCanvas } from './remaster.js';
 
 // 컵 그림(키 안내용). 단순한 모양으로 새로 그렸다.
 export function cupSvg(hex) {
@@ -14,10 +15,13 @@ export function cupSvg(hex) {
 // 키 안내 줄: 컵 5개와 숫자, 색 이름.
 export function createKeyGuide({ hints = true } = {}) {
   const cups = {};
+  const artworks = {};
+  let hasRenderedCups = false;
   const row = el('div', { class: 'cups' },
     [1, 2, 3, 4, 5].map((d) => {
+      const art = artworks[d] = el('div', { class: 'cup-art', html: cupSvg(COLORS[d].hex) });
       const cup = el('div', { class: 'cup', dataset: { digit: String(d) } },
-        el('div', { class: 'cup-art', html: cupSvg(COLORS[d].hex) }),
+        art,
         el('div', { class: 'cup-key', text: String(d) }),
         el('div', { class: 'cup-name', text: COLORS[d].name }));
       cups[d] = cup;
@@ -28,8 +32,29 @@ export function createKeyGuide({ hints = true } = {}) {
       el('span', {}, '지우기 ', el('kbd', { text: 'Backspace' })),
       el('span', {}, '모두 지우기 ', el('kbd', { text: 'Esc' })),
       el('span', {}, '제출 ', el('kbd', { text: 'Enter' }))));
+  // 모든 컵이 준비된 경우에만 한 번에 바꾼다. SVG는 자원이 없을 때 그대로 유지한다.
+  const useRenderedCups = () => {
+    const images = readyCups();
+    if (hasRenderedCups || !images) return;
+    try {
+      const rendered = [1, 2, 3, 4, 5].map((d) => {
+        // 이미 디코딩된 그림에서 작은 캔버스로 그려 이미지 요청/깨짐을 피한다.
+        const image = images[d];
+        const canvas = el('canvas', { width: 144, height: 144, 'aria-hidden': true });
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('캔버스 미지원');
+        context.drawImage(image, 0, 0, 144, 144);
+        return canvas;
+      });
+      rendered.forEach((node, i) => artworks[i + 1].replaceChildren(node));
+      hasRenderedCups = true;
+      row.classList.add('cups-remastered');
+    } catch { /* SVG 유지 */ }
+  };
+  useRenderedCups();
   return {
     el: root,
+    useRenderedCups,
     press(digit) {
       const cup = cups[digit];
       if (!cup) return;
@@ -64,6 +89,8 @@ export function createBoard({ title = '', showScore = true } = {}) {
     guide.el);
 
   let animTimer = null;
+  let cardRenderer; // undefined: 첫 카드 전, null: 이번 판은 SVG, 자원: 이번 판은 3D
+  let cardCanvas = null;
   const pulse = (node, cls, ms) => {
     node.classList.remove(cls);
     void node.offsetWidth;
@@ -77,10 +104,26 @@ export function createBoard({ title = '', showScore = true } = {}) {
     // 카드 앞면. 방향이 바뀌면 입력 칸의 방향도 따라 바뀐다.
     showCard(answer, cardIndex) {
       root.dataset.orient = orientationOf(cardIndex);
+      // 첫 문제의 시점에 표시 방식을 고정한다. 도중에 다운로드 완료로 그림이 바뀌지 않는다.
+      if (cardRenderer === undefined) {
+        cardRenderer = readyCards();
+        guide.useRenderedCups();
+      }
+      if (cardRenderer) {
+        cardCanvas = renderCardCanvas(answer, cardIndex, cardRenderer, cardCanvas);
+        if (cardCanvas) {
+          if (cardCanvas.parentNode !== cardSvg) cardSvg.replaceChildren(cardCanvas);
+          frame.classList.add('card-frame-3d');
+          return;
+        }
+        cardRenderer = null;
+      }
+      frame.classList.remove('card-frame-3d');
       cardSvg.innerHTML = drawCard(answer, cardIndex);
     },
     showBack(cardIndex) {
       root.dataset.orient = orientationOf(cardIndex);
+      frame.classList.remove('card-frame-3d');
       cardSvg.innerHTML = drawBack(cardIndex);
     },
     setInput(input) {

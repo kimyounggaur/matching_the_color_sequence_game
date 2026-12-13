@@ -30,7 +30,9 @@
   box-shadow: 0 0.8vh 2.4vh rgba(40, 30, 80, 0.10);
   overflow: hidden;
 }
-.card-svg, .card-svg svg { display: block; width: 100%; height: 100%; }
+.card-svg, .card-svg svg, .card-svg canvas { display: block; width: 100%; height: 100%; }
+.card-frame-3d { background: #F8F0DF; }
+.card-svg canvas { object-fit: contain; }
 .card-frame.correct { border-color: var(--ok); box-shadow: 0 0 0 0.9vh var(--ok); }
 .card-frame.wrong { border-color: var(--bad); box-shadow: 0 0 0 0.9vh var(--bad); animation: shake 0.5s; }
 .card-overlay {
@@ -72,8 +74,8 @@
 .keyguide { display: flex; flex-direction: column; align-items: center; gap: 1vh; }
 .cups { display: flex; justify-content: center; gap: 3.2vw; }
 .cup { display: flex; flex-direction: column; align-items: center; gap: 0.5vh; }
-.cup-art { width: 7vh; height: 7vh; transition: transform 0.08s; }
-.cup-art svg { display: block; width: 100%; height: 100%; }
+.cup-art { width: min(9vh, 12vw); height: min(9vh, 12vw); transition: transform 0.08s; }
+.cup-art svg, .cup-art canvas { display: block; width: 100%; height: 100%; }
 .cup-key {
   min-width: 4.6vh; padding: 0 1vh;
   font-size: 3vh; font-weight: 800; text-align: center; line-height: 1.35;
@@ -123,3 +125,37 @@ kbd {
 .podium-step.rank-2 .podium-block { height: 12vh; background: #5A51A8; }
 .podium-step.rank-3 .podium-block { height: 8vh; background: #7A72BD; }
 .podium-step.empty .podium-block { opacity: 0.35; }
+
+/* 세로형 스마트폰·태블릿에서는 점수를 한 줄로 올리고 카드와 입력 칸의 공간을 확보한다. */
+@media (orientation: portrait) {
+  .board {
+    height: 100dvh;
+    padding: 1.5vh 4vw;
+    gap: 1vh;
+    --mobile-slot: clamp(24px, min(6.3vh, 11vw), 54px);
+  }
+  .board-title { font-size: clamp(14px, 2.5vh, 22px); }
+  .board-time { gap: 0.8vh; }
+  .time-num { font-size: clamp(28px, 5.8vh, 52px); }
+  .board-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0.8vh; }
+  .stage { grid-column: 1; grid-row: 2; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+  .score { grid-column: 1; grid-row: 1; justify-self: center; flex-direction: row; gap: 0.8vh; min-width: 0; }
+  .score .lbl { font-size: clamp(14px, 2.4vh, 22px); }
+  .score-num { font-size: clamp(24px, 4.8vh, 44px); }
+  .input-box { gap: 6px; padding: 6px; border-radius: 12px; }
+  .input-box .lbl { font-size: clamp(12px, 2vh, 18px); }
+  .input-slots { gap: 5px; }
+  .slot { width: var(--mobile-slot); height: var(--mobile-slot); border-radius: 10px; border-width: 2px; }
+  .board[data-orient="vertical"] .stage { gap: 3vw; }
+  .board[data-orient="vertical"] .card-frame {
+    height: min(55vh, calc((86vw - var(--mobile-slot) - 16px) * 1.4));
+    max-height: 100%;
+  }
+  .board[data-orient="horizontal"] .stage { gap: 1.5vh; }
+  .board[data-orient="horizontal"] .card-frame { height: min(41vh, 64vw); max-height: calc(100% - var(--mobile-slot) - 32px); }
+  .cups { width: 100%; gap: 1vw; justify-content: space-evenly; }
+  .cup-art { width: min(9vh, 16vw); height: min(9vh, 16vw); }
+  .cup-key { font-size: clamp(14px, 2.8vh, 24px); }
+  .cup-name { font-size: clamp(12px, 2vh, 18px); }
+  .key-hints { flex-wrap: wrap; justify-content: center; gap: 4px 3vw; font-size: clamp(11px, 1.7vh, 16px); }
+}

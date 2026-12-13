@@ -16,9 +16,9 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: clamp(62px, 12vh, 106px);
+  width: clamp(72px, 17vh, 144px);
   aspect-ratio: 1;
-  padding: clamp(5px, 0.8vh, 7px);
+  padding: clamp(6px, 1vh, 10px);
   border-radius: 50%;
   background: conic-gradient(var(--timer-color) 0 var(--remaining), var(--line) var(--remaining) 100%);
   box-shadow: 0 0.4vh 1.2vh rgba(40, 30, 80, 0.13);
@@ -37,9 +37,9 @@
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2vh;
   border-radius: 50%; background: var(--panel);
 }
-.timer-label { font-size: clamp(10px, 1.45vh, 13px); color: var(--muted); font-weight: 700; line-height: 1; white-space: nowrap; }
+.timer-label { font-size: clamp(11px, 1.8vh, 15px); color: var(--muted); font-weight: 700; line-height: 1; white-space: nowrap; }
 .time-num { font-size: 7vh; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-.board .time-num { font-size: clamp(18px, 3.8vh, 33px); line-height: 1.1; }
+.board .time-num { font-size: clamp(21px, 4.7vh, 42px); line-height: 1.1; }
 .time-num.danger { color: var(--bad); }
 
 .board-main {
@@ -165,8 +165,8 @@ kbd {
   .board-title { font-size: clamp(14px, 2.5vh, 22px); }
   .board-time { gap: 0.8vh; }
   .time-num { font-size: clamp(28px, 5.8vh, 52px); }
-  .timer-dial { width: clamp(62px, 10vh, 88px); }
-  .board .time-num { font-size: clamp(18px, 3.2vh, 27px); }
+  .timer-dial { width: clamp(80px, 14vh, 120px); }
+  .board .time-num { font-size: clamp(23px, 4.2vh, 36px); }
   .board-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0.8vh; }
   .stage { grid-column: 1; grid-row: 2; width: 100%; height: 100%; min-width: 0; min-height: 0; }
   .score { grid-column: 1; grid-row: 1; justify-self: center; flex-direction: row; gap: 0.8vh; min-width: 0; }
@@ -188,4 +188,10 @@ kbd {
   .cup-key { font-size: clamp(14px, 2.8vh, 24px); }
   .cup-name { font-size: clamp(12px, 2vh, 18px); }
   .key-hints { flex-wrap: wrap; justify-content: center; gap: 4px 3vw; font-size: clamp(11px, 1.7vh, 16px); }
+}
+
+/* 높이가 낮은 가로 화면에서는 커진 초시계와 문제 카드가 겹치지 않게 한다. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .board[data-orient="vertical"] .card-frame { height: min(49vh, 60vw); }
+  .board[data-orient="horizontal"] .card-frame { height: min(36vh, 36vw); }
 }

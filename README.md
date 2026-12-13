@@ -119,12 +119,12 @@ drop function public.cg_now, public.cg_create_room, public.cg_join, public.cg_st
 
 정적 파일이라 어떤 정적 호스팅에도 올릴 수 있다.
 
-지금은 Vercel 프로젝트 `color-order-game`에 파일을 직접 올려 배포했다. 주소는 `https://color-order-game.vercel.app`이다. GitHub 저장소와는 연결되어 있지 않아서, 코드를 고친 뒤에는 다시 올려야 반영된다.
+Vercel 프로젝트 `color-order-game`이 이 GitHub 저장소와 연결되어 있다. 주소는 `https://color-order-game.vercel.app`이다. `main` 브랜치에 push하면 운영 배포가 자동으로 만들어져 이 주소에 반영된다. 다른 브랜치에 push하면 미리 보기 배포가 따로 만들어지고, 운영 주소는 바뀌지 않는다.
 
 - 빌드 명령: `sh scripts/vercel-build.sh`
 - 출력 폴더: `public`
 - 프레임워크: 없음
 
-`scripts/vercel-build.sh`는 화면 파일을 `public` 폴더로 복사한다. `vendor/supabase.js`가 없으면 npm에서 supabase-js 2.120.0을 받아 지문(sha256)을 확인한 뒤 넣는다. 직접 올릴 때 이 큰 파일을 함께 보내지 않으려고 둔 과정이다.
+`scripts/vercel-build.sh`는 화면 파일을 `public` 폴더로 복사한다. `vendor/supabase.js`가 없으면 npm에서 supabase-js 2.120.0을 받아 지문(sha256)을 확인한 뒤 넣는다. 파일을 직접 올려 배포할 때 이 큰 파일을 함께 보내지 않으려고 둔 과정이다. 저장소에는 이 파일이 들어 있어서 저장소에서 배포할 때는 내려받지 않는다.
 
 다른 호스팅에 올리거나 GitHub 저장소를 연결해 쓸 때는 `vendor/supabase.js`를 저장소에 넣고 빌드 명령 없이 폴더를 그대로 올려도 된다. `tests`, `supabase`, `docs`, `README.md`는 올리지 않아도 된다.

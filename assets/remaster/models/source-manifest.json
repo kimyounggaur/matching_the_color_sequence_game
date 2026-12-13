@@ -1,0 +1,133 @@
+{
+  "project": "색깔 순서왕",
+  "glb_version": "2.0",
+  "axes": "Y up, front +Z in exported GLB",
+  "palette": {
+    "1": {
+      "name": "red",
+      "hex": "#E5352B"
+    },
+    "2": {
+      "name": "green",
+      "hex": "#2EA043"
+    },
+    "3": {
+      "name": "blue",
+      "hex": "#2F7DE1"
+    },
+    "4": {
+      "name": "black",
+      "hex": "#1F1F1F"
+    },
+    "5": {
+      "name": "yellow",
+      "hex": "#F6C915"
+    }
+  },
+  "assets": [
+    {
+      "id": "cup",
+      "glb": "cup.glb",
+      "bytes": 319212,
+      "mesh_count": 1,
+      "nodes": 1,
+      "triangles": 17664,
+      "required_extensions": [],
+      "color_slot": {
+        "node": "CUP_BODY",
+        "material": "CUP_COLOR",
+        "digit": "1"
+      }
+    },
+    {
+      "id": "rocket",
+      "glb": "rocket.glb",
+      "bytes": 916524,
+      "mesh_count": 21,
+      "nodes": 21,
+      "triangles": 59388,
+      "required_extensions": [],
+      "read_order": "top-to-bottom",
+      "default_sequence": "31452",
+      "color_slots": [
+        {
+          "position": 1,
+          "node": "ROCKET_SLOT_01",
+          "material": "ROCKET_SLOT_01_COLOR",
+          "digit": "3"
+        },
+        {
+          "position": 2,
+          "node": "ROCKET_SLOT_02",
+          "material": "ROCKET_SLOT_02_COLOR",
+          "digit": "1"
+        },
+        {
+          "position": 3,
+          "node": "ROCKET_SLOT_03",
+          "material": "ROCKET_SLOT_03_COLOR",
+          "digit": "4"
+        },
+        {
+          "position": 4,
+          "node": "ROCKET_SLOT_04",
+          "material": "ROCKET_SLOT_04_COLOR",
+          "digit": "5"
+        },
+        {
+          "position": 5,
+          "node": "ROCKET_SLOT_05",
+          "material": "ROCKET_SLOT_05_COLOR",
+          "digit": "2"
+        }
+      ],
+      "card_base": "ROCKET_CARD_BASE",
+      "distinct_material_assignments": 120
+    },
+    {
+      "id": "caterpillar",
+      "glb": "caterpillar.glb",
+      "bytes": 748676,
+      "mesh_count": 40,
+      "nodes": 40,
+      "triangles": 50104,
+      "required_extensions": [],
+      "read_order": "left-to-right",
+      "default_sequence": "45231",
+      "color_slots": [
+        {
+          "position": 1,
+          "node": "CATERPILLAR_SLOT_01",
+          "material": "CATERPILLAR_SLOT_01_COLOR",
+          "digit": "4"
+        },
+        {
+          "position": 2,
+          "node": "CATERPILLAR_SLOT_02",
+          "material": "CATERPILLAR_SLOT_02_COLOR",
+          "digit": "5"
+        },
+        {
+          "position": 3,
+          "node": "CATERPILLAR_SLOT_03",
+          "material": "CATERPILLAR_SLOT_03_COLOR",
+          "digit": "2"
+        },
+        {
+          "position": 4,
+          "node": "CATERPILLAR_SLOT_04",
+          "material": "CATERPILLAR_SLOT_04_COLOR",
+          "digit": "3"
+        },
+        {
+          "position": 5,
+          "node": "CATERPILLAR_SLOT_05",
+          "material": "CATERPILLAR_SLOT_05_COLOR",
+          "digit": "1"
+        }
+      ],
+      "card_base": "CATERPILLAR_CARD_BASE",
+      "distinct_material_assignments": 120
+    }
+  ]
+}

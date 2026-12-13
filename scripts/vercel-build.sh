@@ -4,7 +4,7 @@
 set -e
 rm -rf public
 mkdir -p public/vendor
-for f in index.html teacher.html css js tools; do
+for f in index.html teacher.html css js tools assets; do
   if [ -e "$f" ]; then cp -r "$f" public/; fi
 done
 if [ -f vendor/supabase.js ]; then

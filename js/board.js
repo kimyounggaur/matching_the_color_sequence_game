@@ -69,7 +69,9 @@ export function createKeyGuide({ hints = true } = {}) {
 export function createBoard({ title = '', showScore = true } = {}) {
   const titleEl = el('div', { class: 'board-title', text: title });
   const timeEl = el('span', { class: 'time-num', text: '0:00' });
-  const barFill = el('div', { class: 'timebar-fill' });
+  const timerDial = el('div', { class: 'timer-dial' },
+    el('div', { class: 'timer-face' }, el('span', { class: 'timer-label', text: '남은 시간' }), timeEl));
+  const timer = el('div', { class: 'board-time', role: 'timer', 'aria-label': '남은 시간', 'aria-live': 'off' }, timerDial);
   const cardSvg = el('div', { class: 'card-svg' });
   const overlay = el('div', { class: 'card-overlay', hidden: true });
   const frame = el('div', { class: 'card-frame' }, cardSvg, overlay);
@@ -81,8 +83,7 @@ export function createBoard({ title = '', showScore = true } = {}) {
   const root = el('section', { class: 'board', dataset: { orient: 'vertical' } },
     el('header', { class: 'board-top' },
       titleEl,
-      el('div', { class: 'board-time' }, el('span', { class: 'lbl', text: '남은 시간' }), timeEl)),
-    el('div', { class: 'timebar' }, barFill),
+      timer),
     el('div', { class: 'board-main' },
       el('div', { class: 'stage' }, frame, inputBox),
       showScore && el('aside', { class: 'score' }, el('span', { class: 'lbl', text: '정답' }), scoreNum)),
@@ -137,8 +138,12 @@ export function createBoard({ title = '', showScore = true } = {}) {
     setScore(n) { scoreNum.textContent = String(n); },
     setTime(msLeft, totalMs) {
       timeEl.textContent = fmtTime(msLeft);
-      timeEl.classList.toggle('danger', msLeft <= 10000 && msLeft > 0);     // 마지막 10초는 빨갛게
-      barFill.style.transform = `scaleX(${Math.max(0, Math.min(1, msLeft / totalMs))})`;
+      const danger = msLeft <= 10000 && msLeft > 0;
+      timeEl.classList.toggle('danger', danger);
+      timerDial.classList.toggle('danger', danger);
+      const fraction = Number.isFinite(msLeft) && Number.isFinite(totalMs) && totalMs > 0
+        ? Math.max(0, Math.min(1, msLeft / totalMs)) : 0;
+      timerDial.style.setProperty('--remaining', `${fraction * 100}%`);
     },
     setOverlay(text) {
       if (text === null || text === undefined) { overlay.hidden = true; return; }

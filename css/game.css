@@ -3,16 +3,44 @@
 /* ---------- 게임 판 ---------- */
 .board {
   height: 100%;
-  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 1.6vh;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 1.6vh;
   padding: 2.4vh 4vw 2vh;
 }
-.board-top { display: flex; align-items: flex-end; justify-content: space-between; }
+.board-top { display: flex; align-items: center; justify-content: space-between; }
 .board-title { font-size: 3vh; font-weight: 700; color: var(--muted); }
 .board-time { display: flex; align-items: baseline; gap: 1.4vh; }
+.board .board-time { flex: none; padding-top: 0.7vh; }
+.timer-dial {
+  --remaining: 100%;
+  --timer-color: var(--accent);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(62px, 12vh, 106px);
+  aspect-ratio: 1;
+  padding: clamp(5px, 0.8vh, 7px);
+  border-radius: 50%;
+  background: conic-gradient(var(--timer-color) 0 var(--remaining), var(--line) var(--remaining) 100%);
+  box-shadow: 0 0.4vh 1.2vh rgba(40, 30, 80, 0.13);
+}
+.timer-dial::before {
+  content: '';
+  position: absolute;
+  width: 22%; height: 7%;
+  left: 39%; top: -5%;
+  border-radius: 4px 4px 0 0;
+  background: var(--timer-color);
+}
+.timer-dial.danger { --timer-color: var(--bad); }
+.timer-face {
+  width: 100%; height: 100%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2vh;
+  border-radius: 50%; background: var(--panel);
+}
+.timer-label { font-size: clamp(10px, 1.45vh, 13px); color: var(--muted); font-weight: 700; line-height: 1; white-space: nowrap; }
 .time-num { font-size: 7vh; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.board .time-num { font-size: clamp(18px, 3.8vh, 33px); line-height: 1.1; }
 .time-num.danger { color: var(--bad); }
-.timebar { height: 1.2vh; border-radius: 99vh; background: var(--line); overflow: hidden; }
-.timebar-fill { height: 100%; background: var(--accent); transform-origin: left center; }
 
 .board-main {
   display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -137,6 +165,8 @@ kbd {
   .board-title { font-size: clamp(14px, 2.5vh, 22px); }
   .board-time { gap: 0.8vh; }
   .time-num { font-size: clamp(28px, 5.8vh, 52px); }
+  .timer-dial { width: clamp(62px, 10vh, 88px); }
+  .board .time-num { font-size: clamp(18px, 3.2vh, 27px); }
   .board-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0.8vh; }
   .stage { grid-column: 1; grid-row: 2; width: 100%; height: 100%; min-width: 0; min-height: 0; }
   .score { grid-column: 1; grid-row: 1; justify-self: center; flex-direction: row; gap: 0.8vh; min-width: 0; }

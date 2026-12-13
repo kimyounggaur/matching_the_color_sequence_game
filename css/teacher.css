@@ -1,0 +1,104 @@
+/* 선생님 화면. 프로젝터로 교실 뒤에서도 보이게 방 코드, 남은 시간, 순위표의 이름은 화면 높이의 5% 이상으로 잡는다. */
+
+.t-screen { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 2vh; padding: 2.6vh 3vw 2.2vh; }
+.t-top { display: flex; align-items: center; justify-content: space-between; gap: 2vw; min-height: 7vh; }
+.t-class { font-size: 4.6vh; font-weight: 800; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-duration { display: flex; align-items: center; gap: 1.2vh; flex: none; }
+.t-bottom { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 2vw; }
+.t-bottom > :first-child { justify-self: start; }
+.t-bottom > :last-child { justify-self: end; }
+.t-bottom .form-note { min-height: 0; }
+.recent { display: flex; flex-direction: column; align-items: center; gap: 0.6vh; }
+.recent-title { margin: 0; font-size: 2.2vh; color: var(--muted); }
+
+/* ---------- T2 대기실 ---------- */
+.t-lobby { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.t-codebox { display: flex; flex-direction: column; align-items: center; gap: 0.6vh; }
+.t-codeline, .t-urlline { display: flex; align-items: baseline; gap: 2.4vw; }
+.t-codelabel { font-size: 3vh; font-weight: 700; color: var(--muted); }
+.t-code { font-size: 18vh; font-weight: 800; line-height: 1.05; letter-spacing: 0.12em; color: var(--accent); font-variant-numeric: tabular-nums; }
+.t-url { font-size: 5.4vh; font-weight: 800; }
+.t-roster {
+  min-height: 0; display: flex; flex-direction: column; gap: 1.2vh;
+  padding: 1.4vh 2vw 1.6vh; border: 0.3vh solid var(--line); border-radius: 2.2vh; background: var(--panel);
+}
+.t-roster-head { display: flex; align-items: baseline; justify-content: space-between; gap: 2vw; }
+.t-hint { font-size: 2.2vh; color: var(--muted); }
+.t-count { font-size: 5vh; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.chips { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 1vh 0.9vw; overflow-y: auto; }
+.chips.empty::before { content: "학생이 입장하면 여기에 이름이 보입니다"; font-size: 2.8vh; color: var(--muted); }
+.chip {
+  font: inherit; font-weight: 700; line-height: 1.25; color: var(--ink);
+  padding: 0.4vh 1.6vh; border: 0.25vh solid #CFCAE8; border-radius: 99vh; background: var(--accent-soft);
+  cursor: pointer;
+}
+.chips[data-size="large"] .chip { font-size: 3.6vh; }
+.chips[data-size="medium"] .chip { font-size: 2.9vh; }
+.chips[data-size="small"] .chip { font-size: 2.3vh; padding: 0.2vh 1.2vh; }
+.chip:hover { border-color: var(--bad); color: var(--bad); background: #FBEDEB; }
+.chip.offline { opacity: 0.4; background: transparent; border-style: dashed; }
+.btn-start { font-size: 5vh; padding: 1.2vh 7vw; }
+
+/* ---------- T3 카운트다운 ---------- */
+.t-count-wrap { display: flex; align-items: center; justify-content: center; min-height: 0; }
+.t-count-big { font-size: 50vh; font-weight: 800; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.t-count-big.word { font-size: 24vh; }
+
+/* ---------- T4 실시간 순위 ---------- */
+.t-live .time-num { font-size: 9vh; }
+.t-live .board-time .lbl { font-size: 3vh; }
+.t-online { font-size: 3vh; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.rank { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3vw; }
+.rank[data-rest="one"] { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+.rank[data-rest="two"] { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.rank[data-rest="none"] .rank-rest { display: none; }
+.rank-main, .rank-rest { min-height: 0; margin: 0; padding: 0; list-style: none; display: grid; }
+.rank-main { grid-template-rows: repeat(12, minmax(0, 1fr)); }
+.rank-rest { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 2vw; }
+.rank-row {
+  min-height: 0; display: grid; align-items: center; gap: 0.45em;
+  grid-template-columns: 1.9em minmax(0, 8.6em) minmax(0, 1fr) 2em;
+  font-size: 5vh; line-height: 1.05;
+}
+.rank-no { text-align: right; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+.rank-name { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rank-track { height: 2.4vh; border-radius: 99vh; background: #ECE7DB; overflow: hidden; }
+.rank-bar { display: block; height: 100%; border-radius: 99vh; background: var(--accent); transition: width 0.3s ease; }
+.rank-num { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rank-row.offline .rank-name { opacity: 0.4; }
+.rank-rest .rank-row { font-size: 2.5vh; grid-template-columns: 1.9em minmax(0, 7em) minmax(0, 1fr) 1.8em; }
+.rank-rest .rank-track { height: 1.2vh; }
+.rank-rest .rank-name { font-weight: 700; }
+
+/* ---------- T5 결과 ---------- */
+.t-roundno { font-size: 3.6vh; font-weight: 800; color: var(--muted); }
+.t-final-body { min-height: 0; display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 3vw; }
+.podium-teacher { align-self: end; gap: 0.8vw; }
+.podium-teacher .podium-step { width: 33%; }
+.podium-teacher .podium-person { font-size: 4.4vh; }
+.podium-teacher .podium-block { font-size: 4.4vh; }
+.podium-teacher .podium-step.rank-1 .podium-block { height: 26vh; }
+.podium-teacher .podium-step.rank-2 .podium-block { height: 18vh; }
+.podium-teacher .podium-step.rank-3 .podium-block { height: 12vh; }
+/* 시상대의 이름은 제 단의 너비를 넘지 않는다. 길면 점수가 아랫줄로 내려가고, 더 길면 이름이 줄을 바꾼다. */
+.podium-teacher .podium-names { width: 100%; }
+.podium-teacher .podium-person { max-width: 100%; flex-wrap: wrap; justify-content: center; gap: 0 0.5em; line-height: 1.1; }
+.podium-teacher .podium-name { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+/* 표의 칸 너비는 줄 글자 크기(--u)에 맞춘다. 머리글과 줄이 같은 칸을 써서 어긋나지 않는다. */
+.final-table { --u: 3.6vh; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2vw; }
+.final-table[data-size="medium"] { --u: 3.1vh; }
+.final-table[data-size="small"] { --u: 2.4vh; gap: 1.4vw; }
+.final-col { min-height: 0; display: grid; }
+.final-head, .final-row {
+  min-height: 0; display: grid; align-items: center; gap: calc(0.4 * var(--u));
+  grid-template-columns: calc(1.8 * var(--u)) minmax(0, 1fr) calc(2.6 * var(--u)) calc(2.9 * var(--u));
+}
+.final-head { padding-bottom: 0.6vh; border-bottom: 0.25vh solid var(--line); font-size: calc(0.6 * var(--u)); font-weight: 700; color: var(--muted); }
+.final-row { font-size: var(--u); font-weight: 600; line-height: 1.05; border-bottom: 0.15vh solid #EFEADF; }
+.final-row.top { font-weight: 800; color: var(--accent); }
+.final-rank, .final-num, .final-acc { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.final-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.final-table[data-size="small"] .final-head { font-size: calc(0.75 * var(--u)); }
+/* 학생이 31명 이상이면 표가 3단이 된다. 이름이 잘리지 않게 표 쪽을 넓히고 시상대를 조금 줄인다. */
+.t-final-body:has(.final-table[data-size="small"]) { grid-template-columns: minmax(0, 0.6fr) minmax(0, 1.4fr); gap: 2vw; }
+.t-final-body:has(.final-table[data-size="small"]) .podium-person { font-size: 3.6vh; }

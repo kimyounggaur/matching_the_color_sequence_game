@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>나란히 보기(시험용)</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { display: grid; grid-template-rows: auto minmax(0, 1fr); background: #2A2833; color: #F2F0FA;
+           font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; font-size: 13px; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 6px 10px; }
+    input { width: 5em; font: inherit; padding: 2px 6px; }
+    button { font: inherit; padding: 2px 10px; cursor: pointer; }
+    #readout { font-variant-numeric: tabular-nums; white-space: pre-wrap; }
+    #grid { min-height: 0; display: grid; gap: 4px; padding: 0 4px 4px; }
+    .pane { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #1D1B25; }
+    .pane b { padding: 2px 8px; font-size: 12px; }
+    iframe { width: 100%; height: 100%; border: 0; background: #FAF8F3; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>나란히 보기(시험용)</strong>
+    <label>방 코드 <input id="code" inputmode="numeric" maxlength="4"></label>
+    <label>학생 수 <input id="n" type="number" min="1" max="8" value="2"></label>
+    <button id="open" type="button">학생 화면 열기</button>
+    <span id="readout">선생님 화면에서 방을 만든 뒤, 방 코드를 적고 학생 화면을 엽니다.</span>
+  </header>
+  <div id="grid"></div>
+  <script>
+    // 한 창에 선생님 화면과 학생 화면 여러 개를 띄운다. 학생마다 저장소를 따로 쓴다(?p=).
+    // 학생 화면이 첫 카드를 보인 시각을 읽어 서로 얼마나 차이 나는지 보여 준다.
+    const q = new URLSearchParams(location.search);
+    const extra = (q.get('rt') === '0' ? '&rt=0' : '');
+    const run = q.get('run') || String(Date.now() % 100000);  // 시험마다 저장소를 새로 쓰게
+    const grid = document.getElementById('grid');
+    const readout = document.getElementById('readout');
+    const students = [];
+
+    function pane(title, src) {
+      const frame = document.createElement('iframe');
+      frame.src = src;
+      const label = document.createElement('b');
+      label.textContent = title;
+      const box = document.createElement('div');
+      box.className = 'pane';
+      box.append(label, frame);
+      grid.append(box);
+      return frame;
+    }
+    function layout() {
+      const count = grid.children.length;
+      const cols = count <= 1 ? 1 : count <= 4 ? 2 : 3;
+      grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+      grid.style.gridTemplateRows = `repeat(${Math.ceil(count / cols)}, minmax(0, 1fr))`;
+    }
+    function openStudents(code, n) {
+      for (let i = students.length + 1; i <= n; i++) {
+        const name = `학생${i}`;
+        students.push({ name, frame: pane(name, `../index.html?p=${run}s${i}&debug=1${extra}&join=${code}&name=${encodeURIComponent(name)}`) });
+      }
+      layout();
+    }
+
+    // ?load=40 이면 가짜 학생 40명을 넣는 부하 시험 화면도 같은 창에 연다.
+    const load = Math.max(0, Math.min(60, Number(q.get('load')) || 0));
+    let loadOpened = false;
+    function openAll(code, n) {
+      openStudents(code, n);
+      if (load && !loadOpened) {
+        loadOpened = true;
+        pane('부하 시험', `loadtest.html?code=${code}&n=${load}`);
+        layout();
+      }
+    }
+
+    if (q.get('teacher') !== '0') pane('선생님', `../teacher.html?p=${run}t&debug=1`);
+    layout();
+    document.getElementById('open').addEventListener('click', () => {
+      const code = document.getElementById('code').value.trim();
+      const n = Math.max(1, Math.min(8, Number(document.getElementById('n').value) || 2));
+      if (/^\d{4}$/.test(code)) openAll(code, n);
+    });
+    if (/^\d{4}$/.test(q.get('code') || '')) {
+      document.getElementById('code').value = q.get('code');
+      if (q.get('n')) document.getElementById('n').value = q.get('n');
+      openAll(q.get('code'), Math.max(1, Math.min(8, Number(q.get('n')) || 2)));
+    }
+
+    setInterval(() => {
+      if (!students.length) return;
+      const marks = students.map((s) => {
+        try { return s.frame.contentWindow.__cg && s.frame.contentWindow.__cg.marks; } catch { return null; }
+      });
+      const got = marks.filter(Boolean);
+      if (!got.length) { readout.textContent = '첫 카드가 보이면 시각 차이를 여기에 적습니다.'; return; }
+      const walls = got.map((m) => m.firstCardWallMs);
+      const spread = Math.max(...walls) - Math.min(...walls);
+      readout.textContent =
+        `첫 카드가 보인 시각: ` +
+        students.map((s, i) => `${s.name} ${marks[i] ? `시작 시각 +${marks[i].lateMs}ms` : '아직'}`).join(', ') +
+        ` · 화면끼리 차이 ${Math.round(spread)}ms`;
+    }, 300);
+  </script>
+</body>
+</html>

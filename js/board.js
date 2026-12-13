@@ -1,0 +1,112 @@
+// 게임 판 화면: 카드, 입력 칸, 남은 시간, 정답 수, 키 안내 줄.
+// 혼자 연습(practice.js)과 반 게임(student.js)이 같은 판을 쓴다. 규칙은 game.js가 맡고, 이 파일은 그리기만 한다.
+import { COLORS, drawCard, drawBack, orientationOf } from './card.js';
+import { el, fmtTime } from './util.js';
+
+// 컵 그림(키 안내용). 단순한 모양으로 새로 그렸다.
+export function cupSvg(hex) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">` +
+    `<path d="M9,10 L55,10 L47,54 Q32,60 17,54 Z" fill="${hex}" stroke="#00000026" stroke-width="2" stroke-linejoin="round"/>` +
+    `<ellipse cx="32" cy="10" rx="23" ry="5" fill="#FFFFFF" opacity="0.28"/>` +
+    `<path d="M17,22 L21,48" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.22"/></svg>`;
+}
+
+// 키 안내 줄: 컵 5개와 숫자, 색 이름.
+export function createKeyGuide({ hints = true } = {}) {
+  const cups = {};
+  const row = el('div', { class: 'cups' },
+    [1, 2, 3, 4, 5].map((d) => {
+      const cup = el('div', { class: 'cup', dataset: { digit: String(d) } },
+        el('div', { class: 'cup-art', html: cupSvg(COLORS[d].hex) }),
+        el('div', { class: 'cup-key', text: String(d) }),
+        el('div', { class: 'cup-name', text: COLORS[d].name }));
+      cups[d] = cup;
+      return cup;
+    }));
+  const root = el('footer', { class: 'keyguide' }, row,
+    hints && el('div', { class: 'key-hints' },
+      el('span', {}, '지우기 ', el('kbd', { text: 'Backspace' })),
+      el('span', {}, '모두 지우기 ', el('kbd', { text: 'Esc' })),
+      el('span', {}, '제출 ', el('kbd', { text: 'Enter' }))));
+  return {
+    el: root,
+    press(digit) {
+      const cup = cups[digit];
+      if (!cup) return;
+      cup.classList.remove('pressed');
+      void cup.offsetWidth;                       // 같은 키를 연달아 눌러도 눌림 표시가 다시 시작되게
+      cup.classList.add('pressed');
+      setTimeout(() => cup.classList.remove('pressed'), 160);
+    },
+  };
+}
+
+export function createBoard({ title = '', showScore = true } = {}) {
+  const titleEl = el('div', { class: 'board-title', text: title });
+  const timeEl = el('span', { class: 'time-num', text: '0:00' });
+  const barFill = el('div', { class: 'timebar-fill' });
+  const cardSvg = el('div', { class: 'card-svg' });
+  const overlay = el('div', { class: 'card-overlay', hidden: true });
+  const frame = el('div', { class: 'card-frame' }, cardSvg, overlay);
+  const slots = [0, 1, 2, 3, 4].map(() => el('div', { class: 'slot' }));
+  const inputBox = el('div', { class: 'input-box' }, el('span', { class: 'lbl', text: '입력' }), el('div', { class: 'input-slots' }, slots));
+  const scoreNum = el('span', { class: 'score-num', text: '0' });
+  const guide = createKeyGuide();
+
+  const root = el('section', { class: 'board', dataset: { orient: 'vertical' } },
+    el('header', { class: 'board-top' },
+      titleEl,
+      el('div', { class: 'board-time' }, el('span', { class: 'lbl', text: '남은 시간' }), timeEl)),
+    el('div', { class: 'timebar' }, barFill),
+    el('div', { class: 'board-main' },
+      el('div', { class: 'stage' }, frame, inputBox),
+      showScore && el('aside', { class: 'score' }, el('span', { class: 'lbl', text: '정답' }), scoreNum)),
+    guide.el);
+
+  let animTimer = null;
+  const pulse = (node, cls, ms) => {
+    node.classList.remove(cls);
+    void node.offsetWidth;
+    node.classList.add(cls);
+    setTimeout(() => node.classList.remove(cls), ms);
+  };
+
+  return {
+    el: root,
+    setTitle(t) { titleEl.textContent = t; },
+    // 카드 앞면. 방향이 바뀌면 입력 칸의 방향도 따라 바뀐다.
+    showCard(answer, cardIndex) {
+      root.dataset.orient = orientationOf(cardIndex);
+      cardSvg.innerHTML = drawCard(answer, cardIndex);
+    },
+    showBack(cardIndex) {
+      root.dataset.orient = orientationOf(cardIndex);
+      cardSvg.innerHTML = drawBack(cardIndex);
+    },
+    setInput(input) {
+      slots.forEach((s, i) => {
+        const d = input[i];
+        s.style.background = d ? COLORS[d].hex : '';
+        s.classList.toggle('filled', Boolean(d));
+        s.setAttribute('aria-label', d ? COLORS[d].name : '빈 칸');
+      });
+    },
+    setScore(n) { scoreNum.textContent = String(n); },
+    setTime(msLeft, totalMs) {
+      timeEl.textContent = fmtTime(msLeft);
+      timeEl.classList.toggle('danger', msLeft <= 10000 && msLeft > 0);     // 마지막 10초는 빨갛게
+      barFill.style.transform = `scaleX(${Math.max(0, Math.min(1, msLeft / totalMs))})`;
+    },
+    setOverlay(text) {
+      if (text === null || text === undefined) { overlay.hidden = true; return; }
+      if (overlay.textContent !== text) overlay.textContent = text;
+      overlay.hidden = false;
+      overlay.classList.toggle('word', text.length > 1);
+    },
+    flashCorrect(ms) { pulse(frame, 'correct', ms); },
+    shakeWrong(ms) { pulse(frame, 'wrong', ms); pulse(inputBox, 'wrong', ms); },
+    nudgeInput() { pulse(inputBox, 'nudge', 250); },
+    pressCup(d) { guide.press(d); },
+    clearTimers() { clearTimeout(animTimer); },
+  };
+}

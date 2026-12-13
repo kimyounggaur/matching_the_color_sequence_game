@@ -1,0 +1,134 @@
+/* 공통: 색, 글꼴, 버튼, 입력 칸, 확인 창. 크기는 화면 높이(vh)에 맞춰 1280×720에서도 스크롤 없이 들어가게 한다. */
+:root {
+  --bg: #FAF8F3;
+  --panel: #FFFFFF;
+  --ink: #22202B;
+  --muted: #6D6878;
+  --line: #E2DCCF;
+  --accent: #3D348B;
+  --accent-dark: #2E2770;
+  --accent-soft: #ECEAF8;
+  --ok: #2EA043;
+  --bad: #D43C2F;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", "Noto Sans KR", system-ui, sans-serif;
+  font-size: 2.4vh;
+  line-height: 1.35;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+[hidden] { display: none !important; }
+#app { height: 100vh; }
+.noscript { padding: 4vh; font-size: 3vh; }
+
+.screen { height: 100%; display: flex; flex-direction: column; padding: 3vh 4vw; }
+.screen-center { align-items: center; justify-content: center; gap: 2.4vh; text-align: center; }
+
+.title { margin: 0; font-size: 9vh; font-weight: 800; letter-spacing: -0.02em; color: var(--accent); line-height: 1.1; }
+.title-sm { margin: 0; font-size: 5.4vh; font-weight: 800; color: var(--accent); }
+.title-end { margin: 0; font-size: 13vh; font-weight: 800; color: var(--accent); line-height: 1.1; }
+.guide { margin: 0; font-size: 2.6vh; color: var(--muted); }
+.loading { margin: 0; font-size: 3vh; color: var(--muted); }
+.lbl { font-size: 2.2vh; font-weight: 600; color: var(--muted); }
+
+/* 버튼 */
+.btn {
+  font: inherit; font-size: 2.6vh; font-weight: 700;
+  padding: 1.1vh 2.6vh;
+  border: 0.3vh solid var(--accent); border-radius: 1.4vh;
+  background: var(--accent); color: #fff;
+  cursor: pointer;
+}
+.btn:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn:focus-visible, .link:focus-visible, .chip:focus-visible { outline: 0.5vh solid #8F87D9; outline-offset: 0.3vh; }
+.btn-big { font-size: 3.6vh; padding: 1.4vh 5vh; border-radius: 1.8vh; }
+.btn-ghost, .btn-choice { background: transparent; color: var(--accent); }
+.btn-ghost:hover, .btn-choice:hover { background: var(--accent-soft); border-color: var(--accent); }
+.btn-choice.active { background: var(--accent); color: #fff; }
+.choice-row { display: flex; align-items: center; justify-content: center; gap: 1.4vh; }
+.link {
+  font: inherit; font-size: 2.4vh; color: var(--muted);
+  background: none; border: 0; padding: 0.4vh 0.8vh; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 0.5vh;
+}
+.link:hover { color: var(--accent); }
+
+/* 입력 양식 */
+.join-form { display: flex; flex-direction: column; align-items: stretch; gap: 1.8vh; width: min(88vw, 60vh); }
+.join-form .btn-big { align-self: center; }
+.form-row { display: flex; flex-direction: column; gap: 0.6vh; text-align: left; }
+.form-label { font-size: 2.4vh; font-weight: 700; color: var(--muted); }
+.field {
+  width: 100%;
+  font: inherit; font-size: 3.6vh; font-weight: 700; color: var(--ink);
+  padding: 1vh 1.6vh;
+  border: 0.3vh solid var(--line); border-radius: 1.4vh; background: var(--panel);
+}
+.field::placeholder { color: #B9B3A4; font-weight: 500; }
+.field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 0.5vh var(--accent-soft); }
+.field-code { font-size: 7vh; font-weight: 800; letter-spacing: 0.35em; text-align: center; padding-left: 0.35em; font-variant-numeric: tabular-nums; }
+.form-note { margin: 0; min-height: 3.4vh; font-size: 2.4vh; font-weight: 600; color: var(--bad); text-align: center; }
+
+/* 연결 알림 띠 */
+.net-banner {
+  position: fixed; top: 1.2vh; left: 50%; transform: translateX(-50%); z-index: 20;
+  padding: 0.8vh 2.4vh; border-radius: 99vh;
+  background: var(--bad); color: #fff; font-size: 2.4vh; font-weight: 700;
+  box-shadow: 0 0.6vh 1.6vh rgba(0, 0, 0, 0.18);
+}
+
+/* 확인 창 */
+.modal-back {
+  position: fixed; inset: 0; z-index: 30;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(28, 24, 60, 0.45);
+}
+.modal {
+  width: min(90vw, 80vh); padding: 4vh 4vh 3vh;
+  background: var(--panel); border-radius: 2.4vh;
+  box-shadow: 0 2vh 6vh rgba(0, 0, 0, 0.25);
+  text-align: center;
+}
+.modal-msg { margin: 0 0 3vh; font-size: 3.4vh; font-weight: 700; }
+.modal-btns { display: flex; justify-content: center; gap: 2vh; }
+.modal-btns .btn { font-size: 3vh; padding: 1.2vh 3.4vh; }
+
+/* 진단 표시(?debug=1) */
+.debug-box {
+  position: fixed; left: 0.6vh; bottom: 0.6vh; z-index: 40; margin: 0;
+  padding: 0.6vh 1vh; max-width: 46vw;
+  font: 12px/1.35 ui-monospace, Consolas, monospace; white-space: pre-wrap;
+  background: rgba(20, 20, 30, 0.78); color: #E8F5E9; border-radius: 6px;
+  pointer-events: none;
+}
+
+.debug-offline {
+  position: fixed; left: 28%; top: 2px; z-index: 41;
+  font: 12px/1.3 system-ui, sans-serif; padding: 4px 8px;
+  border: 1px solid #999; border-radius: 6px; background: #fff; color: #333; cursor: pointer;
+}
+.debug-offline.on { background: var(--bad); border-color: var(--bad); color: #fff; }
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-1.4vh); }
+  30% { transform: translateX(1.2vh); }
+  45% { transform: translateX(-1vh); }
+  60% { transform: translateX(0.8vh); }
+  75% { transform: translateX(-0.4vh); }
+}
+@keyframes nudge {
+  0%, 100% { transform: translateX(0); }
+  33% { transform: translateX(-0.6vh); }
+  66% { transform: translateX(0.6vh); }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; }
+}

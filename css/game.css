@@ -1,0 +1,125 @@
+/* 게임 판, 키 안내, 대기실, 결과, 시상대. 다섯 색은 카드와 입력 칸, 키 안내에만 쓴다. */
+
+/* ---------- 게임 판 ---------- */
+.board {
+  height: 100%;
+  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 1.6vh;
+  padding: 2.4vh 4vw 2vh;
+}
+.board-top { display: flex; align-items: flex-end; justify-content: space-between; }
+.board-title { font-size: 3vh; font-weight: 700; color: var(--muted); }
+.board-time { display: flex; align-items: baseline; gap: 1.4vh; }
+.time-num { font-size: 7vh; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.time-num.danger { color: var(--bad); }
+.timebar { height: 1.2vh; border-radius: 99vh; background: var(--line); overflow: hidden; }
+.timebar-fill { height: 100%; background: var(--accent); transform-origin: left center; }
+
+.board-main {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center; min-height: 0;
+}
+.stage { grid-column: 2; display: flex; align-items: center; justify-content: center; }
+.score { grid-column: 3; justify-self: end; display: flex; flex-direction: column; align-items: center; min-width: 20vh; }
+.score .lbl { font-size: 3vh; }
+.score-num { font-size: 15vh; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+
+/* 카드 */
+.card-frame {
+  position: relative; flex: none;
+  background: #FFFDF8; border: 0.3vh solid var(--line); border-radius: 2.6vh;
+  box-shadow: 0 0.8vh 2.4vh rgba(40, 30, 80, 0.10);
+  overflow: hidden;
+}
+.card-svg, .card-svg svg { display: block; width: 100%; height: 100%; }
+.card-frame.correct { border-color: var(--ok); box-shadow: 0 0 0 0.9vh var(--ok); }
+.card-frame.wrong { border-color: var(--bad); box-shadow: 0 0 0 0.9vh var(--bad); animation: shake 0.5s; }
+.card-overlay {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(34, 28, 84, 0.5); color: #fff;
+  font-size: 26vh; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;
+  text-shadow: 0 0.5vh 1.4vh rgba(0, 0, 0, 0.35);
+}
+.card-overlay.word { font-size: 11vh; }
+
+/* 입력 칸 */
+.input-box {
+  display: flex; align-items: center; gap: 1.2vh; flex: none;
+  padding: 1.4vh; border: 0.3vh solid var(--line); border-radius: 2.2vh; background: var(--panel);
+}
+.input-slots { display: flex; gap: 1.2vh; }
+.slot {
+  width: 7.6vh; height: 7.6vh; border-radius: 1.6vh;
+  border: 0.4vh dashed #CFC8B8; background: #F4F0E6;
+}
+.slot.filled { border-style: solid; border-color: rgba(0, 0, 0, 0.28); }
+.input-box.wrong { border-color: var(--bad); animation: shake 0.5s; }
+.input-box.nudge { animation: nudge 0.25s; }
+
+/* 세로 카드: 입력 칸이 카드 옆에 위에서 아래로 */
+.board[data-orient="vertical"] .stage { flex-direction: row; gap: 3.4vw; }
+.board[data-orient="vertical"] .card-frame { height: min(55vh, 60vw); aspect-ratio: 300 / 420; }
+.board[data-orient="vertical"] .input-box,
+.board[data-orient="vertical"] .input-slots { flex-direction: column; }
+
+/* 가로 카드: 입력 칸이 카드 아래에 왼쪽에서 오른쪽으로 */
+.board[data-orient="horizontal"] .stage { flex-direction: column; gap: 2.2vh; }
+.board[data-orient="horizontal"] .card-frame { height: min(41vh, 36vw); aspect-ratio: 420 / 300; }
+.board[data-orient="horizontal"] .input-box,
+.board[data-orient="horizontal"] .input-slots { flex-direction: row; }
+
+/* ---------- 키 안내 ---------- */
+.keyguide { display: flex; flex-direction: column; align-items: center; gap: 1vh; }
+.cups { display: flex; justify-content: center; gap: 3.2vw; }
+.cup { display: flex; flex-direction: column; align-items: center; gap: 0.5vh; }
+.cup-art { width: 7vh; height: 7vh; transition: transform 0.08s; }
+.cup-art svg { display: block; width: 100%; height: 100%; }
+.cup-key {
+  min-width: 4.6vh; padding: 0 1vh;
+  font-size: 3vh; font-weight: 800; text-align: center; line-height: 1.35;
+  border: 0.3vh solid var(--ink); border-radius: 1vh; background: var(--panel);
+  box-shadow: 0 0.45vh 0 var(--ink);
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.cup-name { font-size: 2vh; font-weight: 600; color: var(--muted); }
+.cup.pressed .cup-art { transform: translateY(0.5vh) scale(0.93); }
+.cup.pressed .cup-key { transform: translateY(0.45vh); box-shadow: 0 0 0 var(--ink); }
+.key-hints { display: flex; gap: 3vw; font-size: 2vh; color: var(--muted); }
+kbd {
+  font: inherit; font-weight: 700; color: var(--ink);
+  padding: 0.1vh 0.9vh; border: 0.2vh solid #CFC8B8; border-radius: 0.8vh; background: var(--panel);
+}
+
+/* ---------- 대기실(학생) ---------- */
+.lobby { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 2vh; }
+.lobby-top { display: flex; align-items: baseline; justify-content: space-between; }
+.lobby-class { font-size: 4vh; font-weight: 800; color: var(--accent); }
+.lobby-me { font-size: 3.2vh; font-weight: 700; }
+.lobby-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6vh; text-align: center; }
+.lobby-line { margin: 0; font-size: 5.6vh; font-weight: 800; }
+.lobby-count { margin: 0; font-size: 3.6vh; font-weight: 700; color: var(--accent); }
+.lobby-info { margin: 0; font-size: 2.8vh; color: var(--muted); }
+.lobby-try { display: flex; flex-direction: column; align-items: center; gap: 1.4vh; }
+.lobby-try-text { margin: 0; font-size: 2.4vh; color: var(--muted); }
+.lobby-leave { align-self: center; justify-self: center; }
+
+/* ---------- 결과와 시상대 ---------- */
+.result .title-end { font-size: 9vh; }
+.result-line { margin: 0; font-size: 4.2vh; font-weight: 700; }
+.result-rank { margin: 0; font-size: 5.4vh; font-weight: 800; color: var(--accent); }
+
+.podium { display: flex; align-items: flex-end; justify-content: center; gap: 1.2vw; }
+.podium-step { display: flex; flex-direction: column; align-items: center; width: min(22vw, 36vh); }
+.podium-names { display: flex; flex-direction: column; align-items: center; gap: 0.3vh; padding-bottom: 1vh; }
+.podium-person { display: flex; align-items: baseline; gap: 0.6em; font-size: 3.2vh; font-weight: 800; line-height: 1.2; }
+.podium-name { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.podium-score { font-size: 0.8em; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.podium-block {
+  width: 100%; display: flex; justify-content: center; padding-top: 1vh;
+  border-radius: 1.6vh 1.6vh 0 0; background: var(--accent); color: #fff;
+  font-size: 3.4vh; font-weight: 800;
+}
+.podium-step.rank-1 .podium-block { height: 17vh; }
+.podium-step.rank-2 .podium-block { height: 12vh; background: #5A51A8; }
+.podium-step.rank-3 .podium-block { height: 8vh; background: #7A72BD; }
+.podium-step.empty .podium-block { opacity: 0.35; }

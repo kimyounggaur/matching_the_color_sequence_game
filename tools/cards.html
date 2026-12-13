@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>카드 120장 살펴보기</title>
+  <style>
+    body { margin: 0; padding: 16px 20px 40px; background: #FAF8F3; color: #22202B;
+           font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    p { margin: 0 0 12px; color: #6D6878; font-size: 14px; }
+    a { color: #3D348B; }
+    #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--w, 150px), 1fr)); gap: 10px; }
+    figure { margin: 0; padding: 6px; background: #FFFDF8; border: 1px solid #E2DCCF; border-radius: 10px; }
+    figure svg { display: block; width: 100%; height: auto; }
+    figcaption { margin-top: 4px; font-size: 12px; text-align: center; color: #6D6878; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <h1>카드 120장 살펴보기</h1>
+  <p>
+    다섯 색의 순서 120가지를 모두 그립니다. 카드 아래 숫자가 정답입니다.
+    <a href="?theme=0">로켓(세로)만</a> · <a href="?theme=1">애벌레(가로)만</a> · <a href="?">번갈아</a> · <a href="?back=1">뒷면</a>
+  </p>
+  <div id="grid"></div>
+  <script type="module">
+    import { drawCard, drawBack, COLORS, THEMES } from '../js/card.js';
+    const q = new URLSearchParams(location.search);
+    const only = q.get('theme');  // '0' 로켓, '1' 애벌레, 없으면 번갈아
+    const back = q.get('back') === '1';
+    const perms = [];
+    (function walk(head, rest) {
+      if (!rest.length) { perms.push(head); return; }
+      for (const d of rest) walk(head + d, rest.filter((x) => x !== d));
+    })('', ['1', '2', '3', '4', '5']);
+    const grid = document.getElementById('grid');
+    if (only === '1') grid.style.setProperty('--w', '200px');
+    perms.forEach((answer, i) => {
+      // 카드 번호의 짝홀이 테마를 정한다. 한 테마만 볼 때는 번호를 그 테마에 맞춘다.
+      const index = only === null ? i : i * THEMES.length + Number(only);
+      const fig = document.createElement('figure');
+      fig.innerHTML = back ? drawBack(index) : drawCard(answer, index);
+      const cap = document.createElement('figcaption');
+      cap.textContent = `${answer} · ${[...answer].map((d) => COLORS[d].name[0]).join('')}`;
+      fig.append(cap);
+      grid.append(fig);
+    });
+  </script>
+</body>
+</html>
